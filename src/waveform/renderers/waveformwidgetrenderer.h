@@ -75,6 +75,10 @@ class WaveformWidgetRenderer {
     }
 #endif
 
+    bool isDetailedBeatView() const {
+        return m_detailedBeatView;
+    }
+
     bool isSlipActive() const {
         return m_pos[::WaveformRendererAbstract::Play] != m_pos[::WaveformRendererAbstract::Slip];
     }
@@ -125,7 +129,7 @@ class WaveformWidgetRenderer {
             // marker, return the play market pixel position. This avoids a rare
             // rounding issue where a marker at that sample position would be
             // 1 pixel off.
-            return m_playMarkerPosition * getLength();
+            return getPlayMarkerPosition() * getLength();
         }
         return (samplePosition - m_firstDisplayedPosition[type] * m_trackSamples) /
                 2 / m_audioSamplePerPixel;
@@ -200,7 +204,7 @@ class WaveformWidgetRenderer {
     }
 
     double getPlayMarkerPosition() const {
-        return m_playMarkerPosition;
+        return m_framePlayMarkerPosition;
     }
 
     void setPlayMarkerPosition(double newPos) {
@@ -260,6 +264,8 @@ class WaveformWidgetRenderer {
     double m_gain;
     double m_trackSamples;
     double m_scaleFactor;
+    bool m_detailedBeatView{false};
+    double m_framePlayMarkerPosition;
     double m_playMarkerPosition;   // 0.0 - left, 0.5 - center, 1.0 - right
 
     // used by allshader waveformrenderers when used with rendergraph nodes

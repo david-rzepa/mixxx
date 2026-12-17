@@ -126,6 +126,7 @@ class BpmControl : public EngineControl {
     }
     double calcSyncAdjustment(bool userTweakingSync);
     void adjustBeatsBpm(double deltaBpm);
+    void translateBeats(double steps);
     void slotScaleBpm(mixxx::Beats::BpmScale bpmScale);
 
     friend class SyncControl;
@@ -146,6 +147,10 @@ class BpmControl : public EngineControl {
 
     // The average bpm around the current playposition;
     std::unique_ptr<ControlObject> m_pLocalBpm;
+    std::unique_ptr<ControlPushButton> m_pFineAdjustBeatsFaster;
+    std::unique_ptr<ControlPushButton> m_pFineAdjustBeatsSlower;
+    std::unique_ptr<ControlPushButton> m_pFineTranslateBeatsEarlier;
+    std::unique_ptr<ControlPushButton> m_pFineTranslateBeatsLater;
     std::unique_ptr<ControlPushButton> m_pAdjustBeatsFaster;
     std::unique_ptr<ControlPushButton> m_pAdjustBeatsSlower;
     std::unique_ptr<ControlPushButton> m_pTranslateBeatsEarlier;

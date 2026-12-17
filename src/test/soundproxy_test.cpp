@@ -15,6 +15,8 @@
 #include "track/track.h"
 #include "track/trackmetadata.h"
 #include "util/samplebuffer.h"
+#include "waveform/rawwaveformdecode.h"
+#include "waveform/rawwaveformpixel.h"
 
 namespace {
 
@@ -1200,4 +1202,24 @@ TEST_F(SoundSourceProxyTest, taglibStringToEnumFileType) {
                     mixxx::taglib::FileType::Unknown);
         }
     }
+}
+
+TEST_F(SoundSourceProxyTest, RawWaveformDecodeCoversRequestedWindowAndTrackEnd) {
+    auto track = Track::newTemporary(getTestFile(QStringLiteral("-png.mp3")));
+    const auto chunk = mixxx::decodeRawWaveform(track, 0, 44100 * 12);
+    ASSERT_GT(chunk.sourceEnd, 0);
+    ASSERT_FALSE(chunk.samples.empty());
+    const SINT frames = static_cast<SINT>(chunk.samples.size() / 2);
+    const SINT firstEnd = std::min<SINT>(chunk.sourceEnd, 44100 * 12);
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(
+            chunk.start, frames, chunk.sourceEnd, 0, firstEnd));
+    const auto tail = mixxx::decodeRawWaveform(track, std::max<SINT>(0, chunk.sourceEnd - 44100), 44100 * 2);
+    ASSERT_FALSE(tail.samples.empty());
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(tail.start,
+            static_cast<SINT>(tail.samples.size() / 2), tail.sourceEnd,
+            tail.sourceEnd - 1, tail.sourceEnd + 100));
+    const auto pixel = mixxx::rawWaveformPixel(
+            chunk.samples, chunk.start, 0, firstEnd, 0, 100);
+    ASSERT_TRUE(pixel);
+    EXPECT_LE((*pixel)[0], (*pixel)[1]);
 }

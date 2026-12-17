@@ -11,6 +11,7 @@
 #include "track/track.h"
 #include "waveform/renderers/waveformwidgetrenderer.h"
 #include "waveform/waveform.h"
+#include "waveform/beatgridsubdivisions.h"
 #include "waveform/waveformwidgetfactory.h"
 #include "widget/wskincolor.h"
 
@@ -115,10 +116,14 @@ bool WaveformRenderBeat::preprocessInner() {
         numBeatsInRange++;
     }
 
+    const auto subdivisions = m_pWaveformRenderer->isDetailedBeatView() && !m_isSlipRenderer
+            ? mixxx::beatgridSixteenthNotes(*trackBeats, startPosition, endPosition)
+            : std::vector<mixxx::audio::FramePos>{};
     const int numBoxesPerBeat = (m_isSlipRenderer && splitStemTracks)
             ? mixxx::kMaxSupportedStems
             : 1;
-    const int reserved = numBeatsInRange * numVerticesPerLine * numBoxesPerBeat;
+    const int reserved = (numBeatsInRange * numBoxesPerBeat +
+            static_cast<int>(subdivisions.size())) * numVerticesPerLine;
     geometry().allocate(reserved);
 
     VertexUpdater vertexUpdater{geometry().vertexDataAs<Geometry::Point2D>()};
@@ -150,6 +155,12 @@ bool WaveformRenderBeat::preprocessInner() {
             vertexUpdater.addRectangle({x1, 0.f},
                     {x2, m_isSlipRenderer ? rendererBreadth / 2 : rendererBreadth});
         }
+    }
+    for (const auto& position : subdivisions) {
+        const auto point = m_pWaveformRenderer->transformSamplePositionInRendererWorld(
+                position.toEngineSamplePos(), positionType);
+        const float x = static_cast<float>(qRound(point * devicePixelRatio) / devicePixelRatio);
+        vertexUpdater.addRectangle({x, rendererBreadth * 0.75f}, {x + 1.f, rendererBreadth});
     }
     markDirtyGeometry();
 

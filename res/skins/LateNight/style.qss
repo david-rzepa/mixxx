@@ -1067,3 +1067,11 @@ WLibrarySidebar {
 #Border58 {
   border: 1px solid #585858;
 }
+
+#MixerDecks WLabel#MixerDeckNumber {
+  color: #ffffff;
+  font-family: "Open Sans";
+  font-size: 12px;
+  font-weight: bold;
+  qproperty-alignment: 'AlignCenter';
+}

@@ -23,6 +23,7 @@ class VSyncThread;
 class GuiTick;
 class VisualsManager;
 class ControlObject;
+class ControlPushButton;
 
 class WaveformWidgetAbstractHandle {
   public:
@@ -384,6 +385,7 @@ class WaveformWidgetFactory : public QObject,
     int m_frameRate;
     int m_endOfTrackWarningTime;
     double m_defaultZoom;
+    std::unique_ptr<ControlPushButton> m_pFixedWaveformBeats;
     bool m_zoomSync;
     double m_visualGain[BandCount];
     bool m_overviewNormalized;

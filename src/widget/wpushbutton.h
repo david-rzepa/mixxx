@@ -96,6 +96,7 @@ class WPushButton : public WWidget {
     bool m_bPressed;
     // True, if the button is pointer is above button
     bool m_bHovered;
+    bool m_fineBeatClick{false};
     // Set true by WHotcueButton while it's being dragged
     bool m_dragging;
 

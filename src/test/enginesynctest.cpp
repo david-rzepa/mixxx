@@ -3179,3 +3179,61 @@ TEST_F(EngineSyncTest, DISABLED_KeepCorrectFactorOnLoad) {
             ControlObject::get(ConfigKey(m_sGroup2, "rate")),
             0.005);
 }
+
+TEST_F(EngineSyncTest, BeatgridEditsRespectSyncPlaybackRate) {
+    auto setGrid = [this](const TrackPointer& track, double bpm) {
+        const auto beats = mixxx::Beats::fromConstTempo(track->getSampleRate(),
+                mixxx::audio::FramePos(44100), mixxx::Bpm(bpm));
+        ASSERT_TRUE(track->trySetBeats(beats));
+        ProcessBuffer();
+    };
+    setGrid(m_pTrack1, 120);
+    setGrid(m_pTrack2, 120);
+    ControlObject::set(ConfigKey(m_sGroup1, "play"), 1);
+    ProcessBuffer();
+    const auto rate = [&] { return ControlObject::get(ConfigKey(m_sGroup1, "rate_ratio")); };
+    const double initialRate = rate();
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_translate_later"), 1);
+    ProcessBuffer();
+    EXPECT_DOUBLE_EQ(rate(), initialRate);
+    setGrid(m_pTrack1, 122);
+    EXPECT_DOUBLE_EQ(rate(), initialRate);
+
+    ControlObject::set(ConfigKey(m_sGroup2, "play"), 1);
+    ControlObject::set(ConfigKey(m_sGroup2, "sync_mode"), static_cast<double>(SyncMode::LeaderExplicit));
+    ControlObject::set(ConfigKey(m_sGroup1, "sync_mode"), static_cast<double>(SyncMode::Follower));
+    ProcessBuffer();
+    ASSERT_TRUE(isFollower(m_sGroup1));
+    const double followerRate = rate();
+    EXPECT_NEAR(followerRate, 120.0 / 122.0, 1e-7);
+    setGrid(m_pTrack1, 124);
+    EXPECT_NEAR(rate(), 120.0 / 124.0, 1e-7);
+    EXPECT_LT(rate(), followerRate);
+}
+
+TEST_F(EngineSyncTest, GridEditKeepsHalfTimeSyncRateWithOnlyOnePlayingDeck) {
+    auto beats = mixxx::Beats::fromConstTempo(m_pTrack1->getSampleRate(),
+            mixxx::audio::FramePos(44100), mixxx::Bpm(160));
+    ASSERT_TRUE(m_pTrack1->trySetBeats(beats));
+    ProcessBuffer();
+    ControlObject::set(ConfigKey(m_sInternalClockGroup, "bpm"), 80);
+    ControlObject::set(ConfigKey(m_sInternalClockGroup, "sync_leader"), 1);
+    ControlObject::set(ConfigKey(m_sGroup1, "quantize"), 1);
+    ControlObject::set(ConfigKey(m_sGroup1, "sync_mode"), static_cast<double>(SyncMode::Follower));
+    ControlObject::set(ConfigKey(m_sGroup1, "play"), 1);
+    ProcessBuffer();
+    ASSERT_TRUE(isFollower(m_sGroup1));
+    const auto ratio = [&] { return ControlObject::get(ConfigKey(m_sGroup1, "rate_ratio")); };
+    const double before = ratio();
+    ASSERT_NEAR(before, 1.0, 1e-6);
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_translate_later"), 1);
+    ProcessBuffer();
+    ProcessBuffer();
+    EXPECT_NEAR(ratio(), before, 0.01);
+    EXPECT_NEAR(m_pMockScaleVinyl1->getProcessedTempo(), before, 0.1);
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_adjust_faster"), 1);
+    ProcessBuffer();
+    ProcessBuffer();
+    EXPECT_NEAR(ratio(), before, 0.01);
+    EXPECT_NEAR(m_pMockScaleVinyl1->getProcessedTempo(), before, 0.1);
+}

@@ -4,6 +4,8 @@
 #include <QPainterPath>
 
 #include "control/controlproxy.h"
+#include "control/controlobject.h"
+#include "track/beats.h"
 #include "track/track.h"
 #include "util/assert.h"
 #include "util/math.h"
@@ -12,6 +14,7 @@
 #include "waveform/visualplayposition.h"
 #include "waveform/vsyncthread.h"
 #include "waveform/waveform.h"
+#include "waveform/fixedwaveformview.h"
 
 const double WaveformWidgetRenderer::s_waveformMinZoom = 1.0;
 const double WaveformWidgetRenderer::s_waveformMaxZoom = 10.0;
@@ -45,6 +48,7 @@ WaveformWidgetRenderer::WaveformWidgetRenderer(const QString& group)
           m_gain(1.0),
           m_trackSamples(0.0),
           m_scaleFactor(1.0),
+          m_framePlayMarkerPosition(s_defaultPlayMarkerPosition),
           m_playMarkerPosition(s_defaultPlayMarkerPosition),
           m_pContext(nullptr),
           m_passthroughEnabled(false) {
@@ -146,6 +150,7 @@ void WaveformWidgetRenderer::fetchVSyncPositions(VSyncTimeProvider* pVsyncThread
 }
 
 void WaveformWidgetRenderer::onPreRender() {
+    m_detailedBeatView = false;
     if (m_passthroughEnabled) {
         // Disables renderers in draw()
         for (int type = ::WaveformRendererAbstract::Play;
@@ -173,6 +178,8 @@ void WaveformWidgetRenderer::onPreRender() {
     double rateRatio = m_pRateRatioCO ? m_pRateRatioCO->get() : 1.0;
     m_gain = m_pGainControlObject ? m_pGainControlObject->get() : 1.0;
 
+    m_framePlayMarkerPosition = m_playMarkerPosition;
+
     // Compute visual sample to pixel ratio
     // Allow waveform to spread one visual sample across a hundred pixels
     // NOTE: The hundred pixel limit is totally arbitrary. Theoretically,
@@ -185,6 +192,60 @@ void WaveformWidgetRenderer::onPreRender() {
         ConstWaveformPointer pWaveform = pTrack->getWaveform();
         if (pWaveform) {
             m_audioSamplePerPixel = m_visualSamplePerPixel * pWaveform->getAudioVisualRatio();
+        }
+    }
+
+    const auto* pFixedBeats = ControlObject::getControl(
+            ConfigKey("[Waveform]", "fixed_beats"), ControlFlag::NoWarnIfMissing);
+    const int selection = pFixedBeats ? static_cast<int>(pFixedBeats->get()) : 0;
+    const int beatCount = mixxx::fixedWaveformBeatCount(selection);
+    bool fixedPage = false;
+    double pageStart = 0.0;
+    double pageEnd = 0.0;
+    if (beatCount && pTrack && getLength() > 0) {
+        auto beats = pTrack->getBeats();
+        auto waveform = pTrack->getWaveform();
+        if (beats && waveform && waveform->getAudioVisualRatio() > 0) {
+            const auto first = beats->firstBeat();
+            const auto position = mixxx::audio::FramePos::fromEngineSamplePos(
+                    m_truePos[::WaveformRendererAbstract::Play] * m_trackSamples);
+            if (first.isValid() && position.isValid()) {
+                mixxx::audio::FramePos startPosition;
+                mixxx::audio::FramePos endPosition;
+                if (beatCount == 1) {
+                    const auto centerBeat = beats->findClosestBeat(position);
+                    if (centerBeat.isValid()) {
+                        startPosition = beats->findNBeatsFromPosition(centerBeat, -0.5);
+                        endPosition = beats->findNBeatsFromPosition(centerBeat, 0.5);
+                    }
+                } else {
+                    auto origin = beats->iteratorFrom(first);
+                    auto current = beats->iteratorFrom(position);
+                    if (*current > position) {
+                        --current;
+                    }
+                    const int index = current - origin;
+                    const int block = static_cast<int>(std::floor(
+                            static_cast<double>(index) / beatCount));
+                    auto start = origin + block * beatCount;
+                    auto end = start + beatCount;
+                    startPosition = *start;
+                    endPosition = *end;
+                }
+                if (startPosition.isValid() && endPosition.isValid()) {
+                    pageStart = startPosition.toEngineSamplePos();
+                    pageEnd = endPosition.toEngineSamplePos();
+                    if (pageEnd > pageStart) {
+                        m_audioSamplePerPixel = (pageEnd - pageStart) / (2.0 * getLength());
+                        m_visualSamplePerPixel = m_audioSamplePerPixel / waveform->getAudioVisualRatio();
+                        m_framePlayMarkerPosition = std::clamp(
+                                (m_truePos[::WaveformRendererAbstract::Play] * m_trackSamples - pageStart) /
+                                        (pageEnd - pageStart), 0.0, 1.0);
+                        fixedPage = true;
+                        m_detailedBeatView = beatCount <= 2;
+                    }
+                }
+            }
         }
     }
 
@@ -218,6 +279,10 @@ void WaveformWidgetRenderer::onPreRender() {
             m_truePosSample[type] = m_truePos[type] * m_trackSamples;
             m_firstDisplayedPosition[type] = m_pos[type] - displayedLengthLeft;
             m_lastDisplayedPosition[type] = m_pos[type] + displayedLengthRight;
+            if (fixedPage) {
+                m_firstDisplayedPosition[type] = pageStart / m_trackSamples;
+                m_lastDisplayedPosition[type] = pageEnd / m_trackSamples;
+            }
         }
 
     } else {
@@ -304,8 +369,8 @@ void WaveformWidgetRenderer::draw(QPainter* painter, QPaintEvent* event) {
 }
 
 void WaveformWidgetRenderer::drawPlayPosmarker(QPainter* painter) {
-    const int lineX = std::lround(m_width * m_playMarkerPosition);
-    const int lineY = std::lround(m_height * m_playMarkerPosition);
+    const int lineX = std::lround(m_width * getPlayMarkerPosition());
+    const int lineY = std::lround(m_height * getPlayMarkerPosition());
 
     // draw dim outlines to increase playpos/waveform contrast
     painter->setOpacity(0.5);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <optional>
 
 #include "skin/legacy/skincontext.h"
@@ -12,22 +13,24 @@
 // For more complex transitions you may consider to use
 // WEffectParameterKnob, which displays one of e.g. 64
 // pixmaps.
+class QTimer;
+
 class WKnobComposed : public WWidget {
     Q_OBJECT
   public:
-    explicit WKnobComposed(QWidget* pParent=nullptr);
+    explicit WKnobComposed(QWidget* pParent = nullptr);
 
     virtual void setup(const QDomNode& node, const SkinContext& context);
 
     void onConnectedControlChanged(double dParameter, double dValue) override;
 
   protected:
-    void wheelEvent(QWheelEvent *e) override;
+    void wheelEvent(QWheelEvent* e) override;
     void leaveEvent(QEvent* e) override;
-    void mouseMoveEvent(QMouseEvent *e) override;
-    void mousePressEvent(QMouseEvent *e) override;
+    void mouseMoveEvent(QMouseEvent* e) override;
+    void mousePressEvent(QMouseEvent* e) override;
     void mouseDoubleClickEvent(QMouseEvent* e) override;
-    void mouseReleaseEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
     void resizeEvent(QResizeEvent* /*unused*/) override;
     void paintEvent(QPaintEvent* /*unused*/) override;
 
@@ -64,6 +67,9 @@ class WKnobComposed : public WWidget {
     bool m_arcReversed;
     Qt::PenCapStyle m_arcPenCap;
     QRectF m_rect;
+    QString m_peakAnalysisGroup;
+    bool m_peakMenuActive = false;
+    QPointer<QTimer> m_peakGainRamp;
 
     friend class KnobEventHandler<WKnobComposed>;
 };

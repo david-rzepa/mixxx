@@ -3,6 +3,7 @@
 #include <QPainter>
 
 #include "track/track.h"
+#include "waveform/beatgridsubdivisions.h"
 #include "util/painterscope.h"
 #include "waveform/renderers/waveformwidgetrenderer.h"
 #include "widget/wskincolor.h"
@@ -109,4 +110,18 @@ void WaveformRenderBeat::draw(QPainter* painter, QPaintEvent* /*event*/) {
 
     // Make sure to use constData to prevent detaches!
     painter->drawLines(m_beats.constData(), beatCount);
+    if (m_pWaveformRenderer->isDetailedBeatView()) {
+        const auto subdivisions = mixxx::beatgridSixteenthNotes(
+                *trackBeats, startPosition, endPosition);
+        for (const auto& position : subdivisions) {
+            const double point = m_pWaveformRenderer->transformSamplePositionInRendererWorld(
+                    position.toEngineSamplePos());
+            const double x = qRound(point * devicePixelRatio) / devicePixelRatio;
+            if (orientation == Qt::Horizontal) {
+                painter->drawLine(QLineF(x, rendererHeight * 0.75, x, rendererHeight));
+            } else {
+                painter->drawLine(QLineF(rendererWidth * 0.75, x, rendererWidth, x));
+            }
+        }
+    }
 }

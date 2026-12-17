@@ -54,6 +54,11 @@ BaseTrackPlayerImpl::BaseTrackPlayerImpl(
           m_pPrevFailedTrackId(),
           m_replaygainPending(false),
           m_pChannelToCloneFrom(nullptr) {
+    const ConfigKey resetInitialized("[Mixxx Custom]", "GainAutoResetInitialized");
+    if (!m_pConfig->getValue(resetInitialized, false)) {
+        m_pConfig->set(ConfigKey("[Mixer Profile]", "GainAutoReset"), ConfigValue(1));
+        m_pConfig->set(resetInitialized, ConfigValue(1));
+    }
     auto channel = std::make_unique<EngineDeck>(handleGroup,
             pConfig,
             pMixingEngine,

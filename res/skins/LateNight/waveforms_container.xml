@@ -94,6 +94,28 @@
 
           <WidgetGroup><Size>1f,1min</Size></WidgetGroup>
 
+          <WidgetGroup>
+            <Layout>vertical</Layout>
+            <SizePolicy>f,me</SizePolicy>
+            <Children>
+          <PushButton>
+            <ObjectName>FixedWaveformBeats</ObjectName>
+            <Tooltip>Choose scrolling or a fixed page of 1, 2, 4, 8, 16, or 32 beats for all decks.</Tooltip>
+            <Size>60f,26f</Size>
+            <NumberStates>7</NumberStates>
+            <RightClickIsPushButton>false</RightClickIsPushButton>
+            <State><Number>0</Number><Text>Scroll</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <State><Number>1</Number><Text>1 beat</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <State><Number>2</Number><Text>2 beats</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <State><Number>3</Number><Text>4 beats</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <State><Number>4</Number><Text>8 beats</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <State><Number>5</Number><Text>16 beats</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <State><Number>6</Number><Text>32 beats</Text><Unpressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library.svg</Unpressed><Pressed scalemode="STRETCH">skins:LateNight/<Variable name="BtnScheme"/>/buttons/btn_embedded_library_active.svg</Pressed></State>
+            <Connection>
+              <ConfigKey>[Waveform],fixed_beats</ConfigKey>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
           <Template src="skins:LateNight/controls/button_2state_persist.xml">
             <SetVariable name="TooltipId">show_beatgrid_controls</SetVariable>
             <SetVariable name="ObjectName">BeatgridControlsToggle</SetVariable>
@@ -101,6 +123,8 @@
             <SetVariable name="BtnSize"></SetVariable>
             <SetVariable name="ConfigKey">[Skin],show_beatgrid_controls</SetVariable>
           </Template>
+            </Children>
+          </WidgetGroup>
 
           <WidgetGroup>
             <Size>2f,1min</Size>

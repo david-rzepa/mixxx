@@ -4,6 +4,17 @@
 #include <QApplication>
 #include <QOpenGLWindow>
 #include <QWheelEvent>
+#include <QMutex>
+#include <QThreadPool>
+#include <QRunnable>
+#include <chrono>
+
+#include "control/controlobject.h"
+#include "rendergraph/geometrynode.h"
+#include "rendergraph/material/rgbmaterial.h"
+#include "rendergraph/vertexupdaters/rgbvertexupdater.h"
+#include "track/track.h"
+#include "track/beats.h"
 
 #include "rendergraph/engine.h"
 #include "rendergraph/opacitynode.h"
@@ -20,8 +31,210 @@
 #include "waveform/renderers/allshader/waveformrenderertextured.h"
 #include "waveform/renderers/allshader/waveformrendermark.h"
 #include "waveform/renderers/allshader/waveformrendermarkrange.h"
+#include "waveform/rawwaveformdecode.h"
+#include "waveform/rawwaveformpixel.h"
 #include "waveform/waveformwidgetfactory.h"
 #include "waveform/widgets/allshader/moc_waveformwidget.cpp"
+
+
+namespace {
+using mixxx::RawWaveformData;
+struct RawWaveformState {
+    QMutex mutex;
+    std::shared_ptr<const RawWaveformData> ready;
+    std::shared_ptr<const RawWaveformData> previous;
+    bool loading{false};
+    std::chrono::steady_clock::time_point retryAfter{};
+};
+
+class RawWaveformNode final : public rendergraph::GeometryNode {
+  public:
+    RawWaveformNode(WaveformWidgetRenderer* renderer, rendergraph::OpacityNode* normal)
+            : m_renderer(renderer), m_normal(normal), m_state(std::make_shared<RawWaveformState>()) {
+        initForRectangles<rendergraph::RGBMaterial>(0);
+        setUsePreprocess(true);
+    }
+
+    void preprocess() override {
+        const auto track = m_renderer->getTrackInfo();
+        const int width = m_renderer->getLength();
+        if (!m_renderer->isDetailedBeatView() || !track || width <= 0 ||
+                !track->getSampleRate().isValid()) {
+            clear();
+            return;
+        }
+        const auto beats = track->getBeats();
+        if (!beats || !beats->firstBeat().isValid()) {
+            clear();
+            return;
+        }
+        const auto start = static_cast<SINT>(std::floor(
+                m_renderer->getFirstDisplayedPosition() * m_renderer->getTrackSamples() / 2.0));
+        const auto end = static_cast<SINT>(std::ceil(
+                m_renderer->getLastDisplayedPosition() * m_renderer->getTrackSamples() / 2.0));
+        const int rate = track->getSampleRate().value();
+        if (end <= start || end - start > rate * 10) {
+            clear();
+            return;
+        }
+        std::shared_ptr<const RawWaveformData> data;
+        bool schedule = false;
+        SINT requestedStart = start;
+        {
+            QMutexLocker lock(&m_state->mutex);
+            const auto covers = [&](const std::shared_ptr<const RawWaveformData>& candidate) {
+                return candidate && candidate->track == track &&
+                        mixxx::rawWaveformWindowCovered(candidate->start,
+                                static_cast<SINT>(candidate->samples.size() / 2),
+                                candidate->sourceEnd, start, end);
+            };
+            if (covers(m_state->ready)) {
+                data = m_state->ready;
+            } else if (covers(m_state->previous)) {
+                data = m_state->previous;
+            }
+            const bool nearEnd = data && data == m_state->ready &&
+                    mixxx::rawWaveformNeedsPrefetch(data->start,
+                            static_cast<SINT>(data->samples.size() / 2),
+                            data->sourceEnd, end, rate);
+            if ((!data || nearEnd) && !m_state->loading &&
+                    std::chrono::steady_clock::now() >= m_state->retryAfter) {
+                m_state->loading = true;
+                schedule = true;
+                if (nearEnd) {
+                    requestedStart = end;
+                }
+            }
+        }
+        if (schedule) {
+            auto state = m_state;
+            const SINT chunkStart = std::max<SINT>(0, requestedStart - rate);
+            const SINT chunkLength = std::max<SINT>(rate * 12, end - chunkStart + rate);
+            QThreadPool::globalInstance()->start(QRunnable::create([state, track, chunkStart, chunkLength]() {
+                auto result = std::make_shared<RawWaveformData>(
+                        mixxx::decodeRawWaveform(track, chunkStart, chunkLength));
+                QMutexLocker lock(&state->mutex);
+                if (qEnvironmentVariableIsSet("MIXXX_RAW_WAVEFORM_DEBUG")) {
+                    qInfo() << "Raw waveform decoded frames:" << result->samples.size() / 2;
+                }
+                if (result->samples.empty()) {
+                    state->retryAfter = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                } else {
+                    state->retryAfter = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+                }
+                if (!result->samples.empty()) {
+                    state->previous = std::move(state->ready);
+                    state->ready = std::move(result);
+                }
+                state->loading = false;
+            }), -1);
+        }
+        if (!data) {
+            clear();
+            return;
+        }
+        m_normal->setOpacity(0.f);
+        const int pixels = std::max(1, static_cast<int>(width * m_renderer->getDevicePixelRatio()));
+        const float breadth = static_cast<float>(m_renderer->getBreadth());
+        const float center = breadth * 0.5f;
+        const float pixelWidth = static_cast<float>(width) / pixels;
+        const float gain = static_cast<float>(m_renderer->getGain());
+        const auto waveform = track->getWaveform();
+        const int waveformCompletion = waveform ? waveform->getCompletion() : 0;
+        if (m_lastData == data && m_lastStart == start && m_lastEnd == end &&
+                m_lastPixels == pixels && m_lastBreadth == breadth && m_lastGain == gain &&
+                m_lastOrientation == m_renderer->getOrientation() &&
+                m_lastWaveform == waveform && m_lastWaveformCompletion == waveformCompletion) {
+            return;
+        }
+        m_lastData = data;
+        m_lastStart = start;
+        m_lastEnd = end;
+        m_lastPixels = pixels;
+        m_lastBreadth = breadth;
+        m_lastGain = gain;
+        m_lastOrientation = m_renderer->getOrientation();
+        m_lastWaveform = waveform;
+        m_lastWaveformCompletion = waveformCompletion;
+        if (qEnvironmentVariableIsSet("MIXXX_RAW_WAVEFORM_DEBUG")) {
+            qInfo() << "Raw waveform rendered frames:" << start << end << "pixels:" << pixels;
+        }
+        geometry().allocate(pixels * 6);
+        geometry().setDrawingMode(rendergraph::Geometry::DrawingMode::Triangles);
+        rendergraph::RGBVertexUpdater vertices{
+                geometry().vertexDataAs<rendergraph::Geometry::RGBColoredPoint2D>()};
+        const bool horizontal = m_renderer->getOrientation() == Qt::Horizontal;
+        const auto* colors = m_renderer->getWaveformSignalColors();
+        const QColor lowColor = colors->getRgbLowColor();
+        const QColor midColor = colors->getRgbMidColor();
+        const QColor highColor = colors->getRgbHighColor();
+        const double ratio = waveform ? waveform->getAudioVisualRatio() : 0.0;
+        for (int x = 0; x < pixels; ++x) {
+            const auto range = mixxx::rawWaveformPixel(
+                    data->samples, data->start, start, end, x, pixels);
+            QVector3D color{0.7f, 0.85f, 1.f};
+            if (waveform && ratio > 0.0) {
+                const double frame = start + (static_cast<double>(x) + 0.5) *
+                        (end - start) / pixels;
+                const auto visualIndex = static_cast<SINT>(std::floor(frame / ratio)) * 2;
+                const int available = std::min(waveform->getDataSize(), waveformCompletion);
+                if (visualIndex >= 0 && visualIndex + 1 < available) {
+                    const auto& left = waveform->get(static_cast<int>(visualIndex)).filtered;
+                    const auto& right = waveform->get(static_cast<int>(visualIndex + 1)).filtered;
+                    const float low = std::max(left.low, right.low);
+                    const float mid = std::max(left.mid, right.mid);
+                    const float high = std::max(left.high, right.high);
+                    QVector3D mixed{
+                            static_cast<float>(low * lowColor.redF() + mid * midColor.redF() + high * highColor.redF()),
+                            static_cast<float>(low * lowColor.greenF() + mid * midColor.greenF() + high * highColor.greenF()),
+                            static_cast<float>(low * lowColor.blueF() + mid * midColor.blueF() + high * highColor.blueF())};
+                    const float maximum = std::max({mixed.x(), mixed.y(), mixed.z()});
+                    if (maximum > 0.f) {
+                        color = mixed / maximum;
+                    }
+                }
+            }
+            const float x0 = x * pixelWidth;
+            const float y0 = range
+                    ? center - std::clamp((*range)[1] * gain, -1.f, 1.f) * center
+                    : center;
+            const float y1 = range
+                    ? center - std::clamp((*range)[0] * gain, -1.f, 1.f) * center
+                    : center;
+            const float bottom = range ? std::max(y0 + 0.5f, y1) : y0;
+            if (horizontal) {
+                vertices.addRectangle({x0, y0}, {x0 + pixelWidth, bottom}, color);
+            } else {
+                vertices.addRectangle({y0, x0}, {bottom, x0 + pixelWidth}, color);
+            }
+        }
+        markDirtyGeometry();
+        markDirtyMaterial();
+    }
+  private:
+    void clear() {
+        m_normal->setOpacity(1.f);
+        m_lastData.reset();
+        m_lastWaveform.reset();
+        if (geometry().vertexCount()) {
+            geometry().allocate(0);
+            markDirtyGeometry();
+        }
+    }
+    WaveformWidgetRenderer* m_renderer;
+    rendergraph::OpacityNode* m_normal;
+    std::shared_ptr<RawWaveformState> m_state;
+    std::shared_ptr<const RawWaveformData> m_lastData;
+    ConstWaveformPointer m_lastWaveform;
+    int m_lastWaveformCompletion{};
+    SINT m_lastStart{};
+    SINT m_lastEnd{};
+    int m_lastPixels{};
+    float m_lastBreadth{};
+    float m_lastGain{};
+    Qt::Orientation m_lastOrientation{Qt::Horizontal};
+};
+} // namespace
 
 namespace allshader {
 
@@ -58,7 +271,10 @@ WaveformWidget::WaveformWidget(QWidget* parent,
     if (pWaveformRendererSignal) {
         auto* pNode = dynamic_cast<rendergraph::BaseNode*>(pWaveformRendererSignal.release());
         DEBUG_ASSERT(pNode);
-        pOpacityNode->appendChildNode(std::unique_ptr<rendergraph::BaseNode>(pNode));
+        auto normalSignal = std::make_unique<rendergraph::OpacityNode>();
+        normalSignal->appendChildNode(std::unique_ptr<rendergraph::BaseNode>(pNode));
+        auto* normalSignalPtr = pOpacityNode->appendChildNode(std::move(normalSignal));
+        pOpacityNode->appendChildNode(std::make_unique<RawWaveformNode>(this, normalSignalPtr));
     }
     pOpacityNode->appendChildNode(addRendererNode<WaveformRenderBeat>());
     m_pWaveformRenderMark = pOpacityNode->appendChildNode(addRendererNode<WaveformRenderMark>());

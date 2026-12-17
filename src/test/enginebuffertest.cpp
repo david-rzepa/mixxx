@@ -619,3 +619,44 @@ TEST_F(EngineBufferTest, RatePermTest) {
     ControlObject::set(ConfigKey(m_sGroup1, "rate_perm_up_small"), 0);
     EXPECT_EQ(1.06, m_pChannel1->getEngineBuffer()->m_speed_old);
 }
+
+TEST_F(EngineBufferTest, FineBeatgridControlsUseSmallerSteps) {
+    const auto sampleRate = m_pTrack1->getSampleRate();
+    const auto initialBeat = mixxx::audio::FramePos(sampleRate.value());
+    const auto makeBeats = [&] {
+        return mixxx::Beats::fromConstTempo(sampleRate, initialBeat, mixxx::Bpm(120));
+    };
+    ASSERT_TRUE(m_pTrack1->trySetBeats(makeBeats()));
+    ProcessBuffer();
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_translate_later"), 1.0);
+    const auto normalBeat = m_pTrack1->getBeats()->findClosestBeat(initialBeat);
+    ASSERT_TRUE(normalBeat.isValid());
+    const double normalShift = normalBeat.value() - initialBeat.value();
+    ASSERT_GT(normalShift, 0);
+    ASSERT_TRUE(m_pTrack1->trySetBeats(makeBeats()));
+    ProcessBuffer();
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_translate_later_fine"), 1.0);
+    const auto fineBeat = m_pTrack1->getBeats()->findClosestBeat(initialBeat);
+    ASSERT_TRUE(fineBeat.isValid());
+    EXPECT_NEAR(fineBeat.value() - initialBeat.value(), normalShift / 10.0, 1.0);
+    ASSERT_TRUE(m_pTrack1->trySetBeats(makeBeats()));
+    ProcessBuffer();
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_adjust_faster_fine"), 1.0);
+    const auto fineBpm = m_pTrack1->getBeats()->getBpmInRange(
+            mixxx::audio::kStartFramePos, mixxx::audio::FramePos(sampleRate.value() * 10));
+    ASSERT_TRUE(fineBpm.isValid());
+    EXPECT_NEAR(fineBpm.value(), 120.001, 0.00001);
+    ASSERT_TRUE(m_pTrack1->trySetBeats(makeBeats()));
+    ProcessBuffer();
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_adjust_slower_fine"), 1.0);
+    const auto slowerBpm = m_pTrack1->getBeats()->getBpmInRange(
+            mixxx::audio::kStartFramePos, mixxx::audio::FramePos(sampleRate.value() * 10));
+    ASSERT_TRUE(slowerBpm.isValid());
+    EXPECT_NEAR(slowerBpm.value(), 119.999, 0.00001);
+    ASSERT_TRUE(m_pTrack1->trySetBeats(makeBeats()));
+    ProcessBuffer();
+    ControlObject::set(ConfigKey(m_sGroup1, "beats_translate_earlier_fine"), 1.0);
+    const auto earlierBeat = m_pTrack1->getBeats()->findClosestBeat(initialBeat);
+    ASSERT_TRUE(earlierBeat.isValid());
+    EXPECT_NEAR(earlierBeat.value() - initialBeat.value(), -normalShift / 10.0, 1.0);
+}

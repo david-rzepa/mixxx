@@ -1,0 +1,9 @@
+<Template>
+  <Label>
+    <ObjectName>MixerDeckNumber</ObjectName>
+    <Size>40min,16f</Size>
+    <SizePolicy>e,f</SizePolicy>
+    <Alignment>center</Alignment>
+    <Text><Variable name="ChanNum"/></Text>
+  </Label>
+</Template>

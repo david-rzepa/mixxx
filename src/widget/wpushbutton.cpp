@@ -377,6 +377,28 @@ void WPushButton::mousePressEvent(QMouseEvent * e) {
     const bool leftClick = e->button() == Qt::LeftButton;
     const bool rightClick = e->button() == Qt::RightButton;
 
+    if (leftClick && e->modifiers().testFlag(Qt::AltModifier)) {
+        const auto* connection = !m_leftConnections.empty() ? m_leftConnections.front().get()
+                : (!m_connections.empty() ? m_connections.front().get() : nullptr);
+        if (connection) {
+            const auto key = connection->getKey();
+            if (key.item == QLatin1String("beats_translate_earlier") ||
+                    key.item == QLatin1String("beats_translate_later") ||
+                    key.item == QLatin1String("beats_adjust_faster") ||
+                    key.item == QLatin1String("beats_adjust_slower")) {
+                const ConfigKey fineKey(key.group, key.item + QStringLiteral("_fine"));
+                if (ControlObject::exists(fineKey)) {
+                    m_fineBeatClick = true;
+                    m_bPressed = true;
+                    ControlObject::set(fineKey, 1.0);
+                    ControlObject::set(fineKey, 0.0);
+                    restyleAndRepaint();
+                    return;
+                }
+            }
+        }
+    }
+
     if (m_leftButtonMode == mixxx::control::ButtonMode::PowerWindow && m_iNoStates == 2) {
         if (leftClick) {
             m_clickTimer.setSingleShot(true);
@@ -433,6 +455,7 @@ void WPushButton::mousePressEvent(QMouseEvent * e) {
 
 bool WPushButton::event(QEvent* e) {
     if (e->type() == QEvent::WindowDeactivate) {
+        m_fineBeatClick = false;
         // if the window is deactivated while in pressed state
         if (m_bPressed) {
             m_bPressed = false;
@@ -469,6 +492,13 @@ void WPushButton::mouseReleaseEvent(QMouseEvent * e) {
     // WHotcueButton::release()
     const bool leftClick = e->button() == Qt::LeftButton;
     const bool rightClick = e->button() == Qt::RightButton;
+
+    if (leftClick && m_fineBeatClick) {
+        m_fineBeatClick = false;
+        m_bPressed = false;
+        restyleAndRepaint();
+        return;
+    }
 
     if (m_pLongPressLatching) {
         m_pLongPressLatching->stop();

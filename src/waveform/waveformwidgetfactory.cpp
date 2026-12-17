@@ -2,6 +2,7 @@
 
 #include "waveform/renderers/waveformrendererabstract.h"
 #include "waveform/waveform.h"
+#include "waveform/fixedwaveformview.h"
 
 #ifdef MIXXX_USE_QOPENGL
 #include <QOpenGLShaderProgram>
@@ -22,6 +23,7 @@
 #include <QWindow>
 
 #include "control/controlobject.h"
+#include "control/controlpushbutton.h"
 #include "moc_waveformwidgetfactory.cpp"
 #include "util/cmdlineargs.h"
 #include "util/math.h"
@@ -401,6 +403,18 @@ bool WaveformWidgetFactory::setConfig(UserSettingsPointer config) {
     m_config = config;
     if (!m_config) {
         return false;
+    }
+
+    m_pFixedWaveformBeats = std::make_unique<ControlPushButton>(
+            ConfigKey("[Waveform]", "fixed_beats"), true);
+    m_pFixedWaveformBeats->setBehavior(mixxx::control::ButtonMode::Toggle, 7);
+    const ConfigKey fixedBeatsVersionKey("[Waveform]", "fixed_beats_version");
+    const int fixedBeatsVersion = m_config->getValue(fixedBeatsVersionKey, 0);
+    if (fixedBeatsVersion < 2) {
+        const int oldSelection = static_cast<int>(m_pFixedWaveformBeats->get());
+        m_pFixedWaveformBeats->set(
+                mixxx::migrateFixedWaveformSelection(oldSelection, fixedBeatsVersion));
+        m_config->setValue(fixedBeatsVersionKey, 2);
     }
 
     bool ok = false;

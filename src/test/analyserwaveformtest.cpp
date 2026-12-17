@@ -9,6 +9,7 @@
 #include "library/dao/analysisdao.h"
 #include "test/mixxxtest.h"
 #include "track/track.h"
+#include "waveform/rawwaveformpixel.h"
 
 namespace {
 
@@ -131,3 +132,52 @@ TEST_F(AnalyzerWaveformTest, canary) {
 }
 
 } // namespace
+
+TEST(RawWaveformPixelTest, PreservesSignedExtremaAcrossBothChannels) {
+    const std::vector<float> samples{0.5f, -0.25f, -0.75f, 0.125f,
+            0.2f, 0.75f, -0.5f, -1.0f};
+    const auto first = mixxx::rawWaveformPixel(samples, 10, 10, 14, 0, 4);
+    ASSERT_TRUE(first);
+    EXPECT_FLOAT_EQ((*first)[0], -0.25f);
+    EXPECT_FLOAT_EQ((*first)[1], 0.5f);
+    const auto reduced = mixxx::rawWaveformPixel(samples, 10, 10, 14, 0, 2);
+    ASSERT_TRUE(reduced);
+    EXPECT_FLOAT_EQ((*reduced)[0], -0.75f);
+    EXPECT_FLOAT_EQ((*reduced)[1], 0.5f);
+    const auto positive = mixxx::rawWaveformPixel(samples, 10, 10, 14, 2, 4);
+    ASSERT_TRUE(positive);
+    EXPECT_FLOAT_EQ((*positive)[0], 0.2f);
+    EXPECT_FLOAT_EQ((*positive)[1], 0.75f);
+    const auto negative = mixxx::rawWaveformPixel(samples, 10, 10, 14, 3, 4);
+    ASSERT_TRUE(negative);
+    EXPECT_FLOAT_EQ((*negative)[0], -1.0f);
+    EXPECT_FLOAT_EQ((*negative)[1], -0.5f);
+    const auto zoomed = mixxx::rawWaveformPixel(samples, 10, 10, 14, 1, 8);
+    ASSERT_TRUE(zoomed);
+    EXPECT_FLOAT_EQ((*zoomed)[0], -0.25f);
+    EXPECT_FLOAT_EQ((*zoomed)[1], 0.5f);
+    const auto partial = mixxx::rawWaveformPixel(samples, 10, 8, 12, 1, 2);
+    ASSERT_TRUE(partial);
+    EXPECT_FLOAT_EQ((*partial)[0], -0.75f);
+    EXPECT_FLOAT_EQ((*partial)[1], 0.5f);
+    EXPECT_FALSE(mixxx::rawWaveformPixel(samples, 10, 8, 12, 0, 4));
+    EXPECT_FALSE(mixxx::rawWaveformPixel(samples, 10, 10, 14, 4, 4));
+    EXPECT_FALSE(mixxx::rawWaveformPixel(samples, 10, 10, 14, 0, 0));
+}
+
+TEST(RawWaveformPixelTest, BufferCoverageHandlesTrackEdgesAndMissingData) {
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(0, 100, 100, -20, 30));
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(0, 100, 100, 80, 120));
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(20, 40, 100, 25, 60));
+    EXPECT_FALSE(mixxx::rawWaveformWindowCovered(20, 39, 100, 25, 60));
+    EXPECT_FALSE(mixxx::rawWaveformWindowCovered(26, 40, 100, 25, 60));
+    EXPECT_FALSE(mixxx::rawWaveformWindowCovered(0, 100, 100, 50, 50));
+}
+
+TEST(RawWaveformPixelTest, PrefetchStartsBeforeTheCurrentBufferEnds) {
+    EXPECT_FALSE(mixxx::rawWaveformNeedsPrefetch(0, 1200, 3000, 899, 100));
+    EXPECT_TRUE(mixxx::rawWaveformNeedsPrefetch(0, 1200, 3000, 900, 100));
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(0, 1200, 3000, 850, 950));
+    EXPECT_TRUE(mixxx::rawWaveformWindowCovered(850, 1200, 3000, 900, 1000));
+    EXPECT_FALSE(mixxx::rawWaveformNeedsPrefetch(1800, 1200, 3000, 2900, 100));
+}

@@ -24,6 +24,7 @@
             <Layout>vertical</Layout>
             <SizePolicy>max,max</SizePolicy>
             <Children>
+              <WidgetGroup><Size>0min,16f</Size></WidgetGroup>
 
               <WidgetGroup>
                 <ObjectName></ObjectName>

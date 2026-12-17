@@ -13,6 +13,7 @@
     <Layout>vertical</Layout>
     <SizePolicy>min,min</SizePolicy>
     <Children>
+      <Template src="skins:LateNight/mixer/deck_number.xml"/>
 
       <WidgetGroup>
         <ObjectName>AlignRight</ObjectName>

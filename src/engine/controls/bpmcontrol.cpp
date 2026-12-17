@@ -110,6 +110,24 @@ BpmControl::BpmControl(const QString& group,
             this,
             &BpmControl::slotTranslateBeatsLater,
             Qt::DirectConnection);
+    auto makeFineButton = [this, &group](const char* name, auto action) {
+        auto button = std::make_unique<ControlPushButton>(ConfigKey(group, name), false);
+        connect(button.get(), &ControlObject::valueChanged, this,
+                [action](double value) {
+                    if (value > 0) {
+                        action();
+                    }
+                }, Qt::DirectConnection);
+        return button;
+    };
+    m_pFineAdjustBeatsFaster = makeFineButton("beats_adjust_faster_fine",
+            [this] { adjustBeatsBpm(kBpmAdjustStep / 10.0); });
+    m_pFineAdjustBeatsSlower = makeFineButton("beats_adjust_slower_fine",
+            [this] { adjustBeatsBpm(-kBpmAdjustStep / 10.0); });
+    m_pFineTranslateBeatsEarlier = makeFineButton("beats_translate_earlier_fine",
+            [this] { translateBeats(-0.1); });
+    m_pFineTranslateBeatsLater = makeFineButton("beats_translate_later_fine",
+            [this] { translateBeats(0.1); });
     m_pTranslateBeatsHalf = std::make_unique<ControlPushButton>(
             ConfigKey(group, "beats_translate_half"), false);
     connect(m_pTranslateBeatsHalf.get(),
@@ -308,7 +326,8 @@ void BpmControl::adjustBeatsBpm(double deltaBpm) {
     }
     const auto centerBpm = mixxx::Bpm(math_max(kBpmAdjustMin, bpm.value() + deltaBpm));
     mixxx::Bpm adjustedBpm = BeatUtils::roundBpmWithinRange(
-            centerBpm - kBpmAdjustStep / 2, centerBpm, centerBpm + kBpmAdjustStep / 2);
+            centerBpm - std::abs(deltaBpm) / 2, centerBpm,
+            centerBpm + std::abs(deltaBpm) / 2);
     const auto newBeats = pBeats->trySetBpm(adjustedBpm);
     if (!newBeats) {
         return;
@@ -365,7 +384,10 @@ void BpmControl::slotTranslateBeatsHalf(double v) {
 }
 
 void BpmControl::slotTranslateBeatsMove(double v) {
-    v = std::round(v);
+    translateBeats(std::round(v));
+}
+
+void BpmControl::translateBeats(double v) {
     if (v == 0) {
         return;
     }

@@ -442,11 +442,13 @@ void Tooltips::addStandardTooltips() {
 
     add("beats_adjust_slower")
             << tr("Adjust BPM Down")
-            << tr("When tapped, adjusts the average BPM down by a small amount.");
+            << tr("When tapped, adjusts the average BPM down by a small amount.")
+            << tr("Alt-click for a finer adjustment.");
 
     add("beats_adjust_faster")
             << tr("Adjust BPM Up")
-            << tr("When tapped, adjusts the average BPM up by a small amount.");
+            << tr("When tapped, adjusts the average BPM up by a small amount.")
+            << tr("Alt-click for a finer adjustment.");
 
     const QString beatsTranslateEarlierTitle = tr("Adjust Beats Earlier");
     const QString beatsTranslateLaterTitle = tr("Adjust Beats Later");
@@ -469,12 +471,14 @@ void Tooltips::addStandardTooltips() {
     add("beats_translate_earlier_move_half_beat")
             << beatsTranslateEarlierTitle
             << QString("%1: %2").arg(leftClick, beatsTranslateEarlierDescription)
-            << QString("%1: %2").arg(rightClick, moveHalfBeat);
+            << QString("%1: %2").arg(rightClick, moveHalfBeat)
+            << tr("Alt-click for a finer adjustment.");
 
     add("beats_translate_later_move_half_beat")
             << beatsTranslateLaterTitle
             << QString("%1: %2").arg(leftClick, beatsTranslateLaterDescription)
-            << QString("%1: %2").arg(rightClick, moveHalfBeat);
+            << QString("%1: %2").arg(rightClick, moveHalfBeat)
+            << tr("Alt-click for a finer adjustment.");
 
     add("beats_translate_curpos")
             << tr("Adjust Beatgrid")

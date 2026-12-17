@@ -4,6 +4,7 @@
 #include <gsl/pointers>
 
 #include "control/controlindicatortimer.h"
+#include "control/controlobject.h"
 #include "database/mixxxdb.h"
 #include "effects/effectsmanager.h"
 #include "engine/channels/enginedeck.h"
@@ -139,6 +140,22 @@ class PlayerManagerTest : public MixxxDbTest, SoundSourceProviderRegistration {
     std::shared_ptr<RecordingManager> m_pRecordingManager;
     std::shared_ptr<Library> m_pLibrary;
 };
+
+TEST_F(PlayerManagerTest, GainResetsWhenTrackLoads) {
+    EXPECT_TRUE(m_pConfig->getValue(ConfigKey("[Mixer Profile]", "GainAutoReset"), false));
+    auto deck = m_pPlayerManager->getDeck(0);
+    auto track = getOrAddTrackByLocation(getTestDir().filePath(kTrackLocationTest1));
+    ASSERT_TRUE(track);
+    ControlObject::set(ConfigKey("[Channel1]", "pregain"), 2.0);
+    deck->slotLoadTrack(track,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    m_pEngine->process(1024);
+    waitForTrackToBeLoaded(deck);
+    QTRY_COMPARE_WITH_TIMEOUT(ControlObject::get(ConfigKey("[Channel1]", "pregain")), 1.0, 3000);
+}
 
 TEST_F(PlayerManagerTest, UnEjectTest) {
     // Ejecting an empty deck with no previously-recorded ejected track has no effect.

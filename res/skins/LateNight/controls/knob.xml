@@ -12,6 +12,8 @@
     <Children>
       <KnobComposed>
         <TooltipId><Variable name="TooltipId"/></TooltipId>
+        <PeakAnalysisGroup><Variable name="Group"/></PeakAnalysisGroup>
+        <PeakAnalysisControl><Variable name="Control"/></PeakAnalysisControl>
         <Size><Variable name="Size"/></Size>
         <Knob>skins:LateNight/<Variable name="KnobScheme"/>/knobs/knob_indicator_<Variable name="KnobIndicator"/>_<Variable name="KnobColor"/>.svg</Knob>
         <BackPath>skins:LateNight/<Variable name="KnobScheme"/>/knobs/knob_bg_<Variable name="KnobBg"/>.svg</BackPath>

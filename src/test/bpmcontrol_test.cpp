@@ -11,6 +11,8 @@
 #include "mixxxtest.h"
 #include "track/beats.h"
 #include "track/track.h"
+#include "waveform/beatgridsubdivisions.h"
+#include "waveform/fixedwaveformview.h"
 
 class BpmControlTest : public MixxxTest {
 };
@@ -54,4 +56,38 @@ TEST_F(BpmControlTest, BeatContext_BeatGrid) {
     EXPECT_EQ(mixxx::audio::FramePos{beatLengthFrames}, nextBeatPosition);
     EXPECT_DOUBLE_EQ(expectedBeatLengthFrames, beatLengthFrames);
     EXPECT_DOUBLE_EQ(0.0, beatPercentage);
+}
+
+TEST_F(BpmControlTest, SixteenthNotesAlignToBeatGrid) {
+    const auto beats = mixxx::Beats::fromConstTempo(mixxx::audio::SampleRate(44100),
+            mixxx::audio::FramePos(44100), mixxx::Bpm(120));
+    const auto positions = mixxx::beatgridSixteenthNotes(*beats,
+            mixxx::audio::FramePos(33075), mixxx::audio::FramePos(55125));
+    ASSERT_EQ(positions.size(), 4);
+    EXPECT_DOUBLE_EQ(positions[0].value(), 33075);
+    EXPECT_DOUBLE_EQ(positions[1].value(), 38587.5);
+    EXPECT_DOUBLE_EQ(positions[2].value(), 49612.5);
+    EXPECT_DOUBLE_EQ(positions[3].value(), 55125);
+    EXPECT_TRUE(mixxx::beatgridSixteenthNotes(*beats,
+            mixxx::audio::FramePos(44100), mixxx::audio::FramePos(44100)).empty());
+}
+
+TEST_F(BpmControlTest, TwoBeatModePreservesPriorSelections) {
+    EXPECT_EQ(mixxx::fixedWaveformBeatCount(1), 1);
+    EXPECT_EQ(mixxx::fixedWaveformBeatCount(2), 2);
+    EXPECT_EQ(mixxx::fixedWaveformBeatCount(3), 4);
+    EXPECT_EQ(mixxx::fixedWaveformBeatCount(6), 32);
+    EXPECT_EQ(mixxx::fixedWaveformBeatCount(7), 0);
+    EXPECT_EQ(mixxx::migrateFixedWaveformSelection(1, 1), 1);
+    EXPECT_EQ(mixxx::migrateFixedWaveformSelection(2, 1), 3);
+    EXPECT_EQ(mixxx::migrateFixedWaveformSelection(5, 1), 6);
+    EXPECT_EQ(mixxx::migrateFixedWaveformSelection(1, 0), 3);
+    EXPECT_EQ(mixxx::migrateFixedWaveformSelection(2, 2), 2);
+    const auto beats = mixxx::Beats::fromConstTempo(mixxx::audio::SampleRate(44100),
+            mixxx::audio::FramePos(44100), mixxx::Bpm(120));
+    const auto subdivisions = mixxx::beatgridSixteenthNotes(*beats,
+            mixxx::audio::FramePos(44100), mixxx::audio::FramePos(88200));
+    ASSERT_EQ(subdivisions.size(), 6);
+    EXPECT_DOUBLE_EQ(subdivisions.front().value(), 49612.5);
+    EXPECT_DOUBLE_EQ(subdivisions.back().value(), 82687.5);
 }
