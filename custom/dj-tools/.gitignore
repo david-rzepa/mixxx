@@ -1,0 +1,8 @@
+/build/
+/lv2/*/*.so
+/mixxx-keyboard-discovery/virtual-midi
+/mixxx-transition-companion/midi_bridge
+/mixxx-transition-companion/playlists/
+/controllers/*.bak
+/controllers/*.before-*
+/lv2/*/*.bak

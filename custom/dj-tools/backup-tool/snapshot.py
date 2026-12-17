@@ -4,7 +4,7 @@ from pathlib import Path
 import lzma, shutil, sqlite3, tempfile, xml.etree.ElementTree as ET
 
 home = Path.home()
-root = Path(__file__).resolve().parent
+root = Path(__file__).absolute().parent
 mixxx = home / '.mixxx'
 out = root / 'mixxx'
 out.mkdir(exist_ok=True)
