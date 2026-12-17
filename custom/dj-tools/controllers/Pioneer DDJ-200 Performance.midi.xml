@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <MixxxControllerPreset mixxxVersion="2.0.0+" schemaVersion="1">
     <info>
-        <name>Pioneer DDJ-200 Custom</name>
+        <name>Pioneer DDJ-200 Performance</name>
         <author>Dan Giddins, Frank.Breitling at gmx.de</author>
         <description>2-deck USB and Bluetooth MIDI controller with support for 4-deck mode.</description>
     </info>
@@ -24,7 +24,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200Loops.tremolo</key>
-                <description>Tremolo 1/32 toggle</description>
+                <description>Three-beat delay (hold)</description>
                 <status>0x98</status>
                 <midino>0x00</midino>
                 <options>
@@ -44,7 +44,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200Loops.tremolo</key>
-                <description>Tremolo 1/32 toggle</description>
+                <description>Three-beat delay (hold)</description>
                 <status>0x9A</status>
                 <midino>0x00</midino>
                 <options>
@@ -195,7 +195,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 5, Deck 1: Set, preview, jump to</description>
+                <description>Hotcue 1, Deck 1: Set, preview, jump to</description>
                 <status>0x97</status>
                 <midino>0x04</midino>
                 <options>
@@ -205,7 +205,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 5, Deck 1: Clear</description>
+                <description>Hotcue 1, Deck 1: Clear</description>
                 <status>0x98</status>
                 <midino>0x04</midino>
                 <options>
@@ -215,7 +215,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 5, Deck 2: Set, preview, jump to</description>
+                <description>Hotcue 1, Deck 2: Set, preview, jump to</description>
                 <status>0x99</status>
                 <midino>0x04</midino>
                 <options>
@@ -225,7 +225,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 5, Deck 2: Clear</description>
+                <description>Hotcue 1, Deck 2: Clear</description>
                 <status>0x9A</status>
                 <midino>0x04</midino>
                 <options>
@@ -235,7 +235,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 6, Deck 1: Set, preview, jump to</description>
+                <description>Hotcue 2, Deck 1: Set, preview, jump to</description>
                 <status>0x97</status>
                 <midino>0x05</midino>
                 <options>
@@ -245,7 +245,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 6, Deck 1: Clear</description>
+                <description>Hotcue 2, Deck 1: Clear</description>
                 <status>0x98</status>
                 <midino>0x05</midino>
                 <options>
@@ -255,7 +255,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 6, Deck 2: Set, preview, jump to</description>
+                <description>Hotcue 2, Deck 2: Set, preview, jump to</description>
                 <status>0x99</status>
                 <midino>0x05</midino>
                 <options>
@@ -265,7 +265,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 6, Deck 2: Clear</description>
+                <description>Hotcue 2, Deck 2: Clear</description>
                 <status>0x9A</status>
                 <midino>0x05</midino>
                 <options>
@@ -275,7 +275,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 7, Deck 1: Set, preview, jump to</description>
+                <description>Hotcue 3, Deck 1: Set, preview, jump to</description>
                 <status>0x97</status>
                 <midino>0x06</midino>
                 <options>
@@ -285,7 +285,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 7, Deck 1: Clear</description>
+                <description>Hotcue 3, Deck 1: Clear</description>
                 <status>0x98</status>
                 <midino>0x06</midino>
                 <options>
@@ -295,7 +295,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 7, Deck 2: Set, preview, jump to</description>
+                <description>Hotcue 3, Deck 2: Set, preview, jump to</description>
                 <status>0x99</status>
                 <midino>0x06</midino>
                 <options>
@@ -305,7 +305,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 7, Deck 2: Clear</description>
+                <description>Hotcue 3, Deck 2: Clear</description>
                 <status>0x9A</status>
                 <midino>0x06</midino>
                 <options>
@@ -315,7 +315,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 8, Deck 1: Set, preview, jump to</description>
+                <description>Hotcue 4, Deck 1: Set, preview, jump to</description>
                 <status>0x97</status>
                 <midino>0x07</midino>
                 <options>
@@ -325,7 +325,7 @@
             <control>
                 <group>[Channel1]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 8, Deck 1: Clear</description>
+                <description>Hotcue 4, Deck 1: Clear</description>
                 <status>0x98</status>
                 <midino>0x07</midino>
                 <options>
@@ -335,7 +335,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNActivate</key>
-                <description>Hotcue 8, Deck 2: Set, preview, jump to</description>
+                <description>Hotcue 4, Deck 2: Set, preview, jump to</description>
                 <status>0x99</status>
                 <midino>0x07</midino>
                 <options>
@@ -345,7 +345,7 @@
             <control>
                 <group>[Channel2]</group>
                 <key>DDJ200.hotcueNClear</key>
-                <description>Hotcue 8, Deck 2: Clear</description>
+                <description>Hotcue 4, Deck 2: Clear</description>
                 <status>0x9A</status>
                 <midino>0x07</midino>
                 <options>
