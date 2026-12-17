@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<MixxxControllerPreset mixxxVersion="2.0.0+" schemaVersion="1">
+    <info>
+        <name>Keyboard Discovery</name>
+        <author>Local</author>
+        <description>Temporary focused keyboard panel for rating and previewing tracks.</description>
+    </info>
+    <controller id="Keyboard Discovery">
+        <scriptfiles>
+            <file filename="Keyboard-Discovery.js" functionprefix="KeyboardDiscovery" />
+        </scriptfiles>
+        <controls>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Rate 1 stars</description>
+                <status>0x97</status>
+                <midino>0x00</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Rate 2 stars</description>
+                <status>0x97</status>
+                <midino>0x01</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Rate 3 stars</description>
+                <status>0x97</status>
+                <midino>0x02</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Rate 4 stars</description>
+                <status>0x97</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Rate 5 stars</description>
+                <status>0x97</status>
+                <midino>0x04</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Previous cue / back 30 seconds</description>
+                <status>0x97</status>
+                <midino>0x05</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Start / skip</description>
+                <status>0x97</status>
+                <midino>0x06</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>KeyboardDiscovery.pad</key>
+                <description>Next cue / forward 30 seconds</description>
+                <status>0x97</status>
+                <midino>0x07</midino>
+                <options>
+                    <script-binding />
+                </options>
+            </control>
+        </controls>
+        <outputs />
+    </controller>
+</MixxxControllerPreset>
