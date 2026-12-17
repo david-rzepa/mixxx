@@ -20,7 +20,6 @@
 #include "effects/backends/builtin/autopaneffect.h"
 #include "effects/backends/builtin/compressoreffect.h"
 #include "effects/backends/builtin/distortioneffect.h"
-#include "effects/backends/builtin/hardclipper.h"
 #include "effects/backends/builtin/reversebeateffect.h"
 #include "effects/backends/builtin/valvewarmeffect.h"
 #include "effects/backends/builtin/echoeffect.h"
@@ -69,7 +68,6 @@ BuiltInBackend::BuiltInBackend() {
     registerEffect<PitchShiftEffect>();
 #endif
     registerEffect<DistortionEffect>();
-    registerEffect<HardClipper>();
     registerEffect<ReverseBeatEffect>();
     registerEffect<ValveWarmEffect>();
     registerEffect<GlitchEffect>();
