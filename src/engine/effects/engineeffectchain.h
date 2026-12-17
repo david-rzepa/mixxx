@@ -45,7 +45,10 @@ class EngineEffectChain final : public EffectsRequestHandler {
             const GroupFeatureState& groupFeatures,
             bool fadeout);
 
+    SINT lastProcessLatency() const { return m_lastProcessLatency; }
+
   private:
+    SINT m_lastProcessLatency = 0;
     struct ChannelStatus {
         ChannelStatus()
                 : oldMixKnob(0),

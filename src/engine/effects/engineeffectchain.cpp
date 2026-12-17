@@ -185,6 +185,7 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
         const mixxx::audio::SampleRate sampleRate,
         const GroupFeatureState& groupFeatures,
         bool fadeout) {
+    m_lastProcessLatency = 0;
     DEBUG_ASSERT(numSamples <= kMaxEngineSamples);
 
     // Compute the effective enable state from the channel input routing switch and
@@ -282,6 +283,7 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
             }
         }
 
+        m_lastProcessLatency = effectChainGroupDelayFrames;
         m_effectsDelay.setDelayFrames(effectChainGroupDelayFrames);
         m_effectsDelay.process(pIn, numSamples);
 

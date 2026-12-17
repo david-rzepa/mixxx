@@ -818,12 +818,15 @@ void EngineMixer::applyMainEffects(std::size_t bufferSize) {
                 mainFeatures,
                 CSAMPLE_GAIN_ONE,
                 CSAMPLE_GAIN_ONE);
+        m_mainEffectLatency = m_pEngineEffectsManager->lastProcessLatency();
     }
 }
 
 void EngineMixer::processHeadphones(
         const CSAMPLE_GAIN mainMixGainInHeadphones,
         std::size_t bufferSize) {
+    m_cueEffectDelay.setDelayFrames(m_mainEffectLatency);
+    m_cueEffectDelay.process(m_head.data(), bufferSize);
     // Add main mix to headphones
     SampleUtil::addWithRampingGain(
             m_head.data(),

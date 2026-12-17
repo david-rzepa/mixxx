@@ -7,6 +7,10 @@
 #include <tuple>
 #include <vector>
 
+#include "effects/backends/effectsbackendmanager.h"
+#include "effects/effectchain.h"
+#include "effects/effectslot.h"
+#include "effects/effectsmanager.h"
 #include "engine/channels/enginechannel.h"
 #include "engine/enginemixer.h"
 #include "gtest/gtest.h"
@@ -151,6 +155,74 @@ TEST_P(EngineMixerTest, OutputWorks) {
     m_pEngineMixer->process(static_cast<int>(channels.at(0).second.size()));
 
     assertBuffers();
+}
+
+TEST_P(EngineMixerTest, MasterLimiterAndCueStayAligned) {
+    if (GetParam() != std::make_tuple(1, true)) {
+        GTEST_SKIP();
+    }
+    const auto manifest = m_pEffectsManager->getBackendManager()->getManifest(
+            QStringLiteral("https://dave.local/lv2/master-limiter"), EffectBackendType::LV2);
+    if (!manifest) GTEST_SKIP() << "Master limiter LV2 is not available";
+    m_pEffectsManager->setup();
+    auto chain = m_pEffectsManager->getStandardEffectChain(0);
+    auto slot = chain->getEffectSlot(0);
+    slot->loadEffectWithDefaults(manifest);
+    slot->setEnabled(true);
+    ControlObject::set(ConfigKey("[EffectRack1_EffectUnit1]", "group_[Master]_enable"), 1);
+    ControlObject::set(ConfigKey("[EffectRack1_EffectUnit1]", "mix"), 1);
+    ControlObject::set(ConfigKey("[Master]", "headMix"), -1);
+    ControlObject::set(ConfigKey("[App]", "samplerate"), 48000);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(chain->getActiveChannels().contains(m_pEngineMixer->getChannelGroup("[Master]")));
+    EXPECT_TRUE(slot->isLoaded());
+    EXPECT_EQ(ControlObject::get(ConfigKey("[EffectRack1_EffectUnit1_Effect1]", "enabled")), 1);
+    EXPECT_EQ(ControlObject::get(ConfigKey("[EffectRack1_EffectUnit1]", "enabled")), 1);
+    EXPECT_EQ(ControlObject::get(ConfigKey("[EffectRack1_EffectUnit1]", "mix")), 1);
+    auto [channel, buffer] = makeChannel("[TestCue]", 0);
+    EXPECT_CALL(*channel, updateActiveState()).WillRepeatedly(Return(EngineChannel::ActiveState::Active));
+    EXPECT_CALL(*channel, isActive()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*channel, isMainMixEnabled()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*channel, isPflEnabled()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*channel, collectFeatures(_)).Times(testing::AnyNumber());
+    EXPECT_CALL(*channel, postProcess(_)).Times(testing::AnyNumber());
+    EXPECT_CALL(*channel, process(_, _)).Times(testing::AnyNumber());
+    for (int i = 0; i < 3; ++i) m_pEngineMixer->process(buffer.size());
+    auto* samples = const_cast<CSAMPLE*>(buffer.data());
+    samples[100] = samples[101] = 0.2f;
+    m_pEngineMixer->process(buffer.size());
+    const auto main = m_pEngineMixer->getMainBuffer();
+    const auto cue = m_pEngineMixer->getHeadphoneBuffer();
+    auto mainPeak = std::max_element(main.begin(), main.end());
+    auto cuePeak = std::max_element(cue.begin(), cue.end());
+    EXPECT_GT(*mainPeak, 0.001f);
+    EXPECT_GT(*cuePeak, 0.001f);
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), 100 + 2 * 240);
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), std::distance(cue.begin(), cuePeak));
+    samples[100] = samples[101] = 0;
+    const auto valveManifest = m_pEffectsManager->getBackendManager()->getManifest(
+            QStringLiteral("org.mixxx.effects.valvewarm"), EffectBackendType::BuiltIn);
+    ASSERT_TRUE(valveManifest);
+    auto valve = chain->getEffectSlot(1);
+    valve->loadEffectWithDefaults(valveManifest);
+    valve->setEnabled(true);
+    for (int i = 0; i < 4; ++i) m_pEngineMixer->process(buffer.size());
+    samples[100] = samples[101] = 0.2f;
+    m_pEngineMixer->process(buffer.size());
+    mainPeak = std::max_element(main.begin(), main.end());
+    cuePeak = std::max_element(cue.begin(), cue.end());
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), 100 + 2 * (240 + 32));
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), std::distance(cue.begin(), cuePeak));
+    samples[100] = samples[101] = 0;
+    valve->setEnabled(false);
+    slot->setEnabled(false);
+    for (int i = 0; i < 4; ++i) m_pEngineMixer->process(buffer.size());
+    samples[100] = samples[101] = 0.2f;
+    m_pEngineMixer->process(buffer.size());
+    mainPeak = std::max_element(main.begin(), main.end());
+    cuePeak = std::max_element(cue.begin(), cue.end());
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), 100);
+    EXPECT_EQ(std::distance(cue.begin(), cuePeak), 100);
 }
 
 } // namespace

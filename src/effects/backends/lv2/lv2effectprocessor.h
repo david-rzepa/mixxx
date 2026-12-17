@@ -39,6 +39,8 @@ class LV2EffectProcessor final : public EffectProcessorImpl<LV2EffectGroupState>
     LV2EffectProcessor(LV2EffectManifestPointer pManifest);
     ~LV2EffectProcessor() override;
 
+    SINT getGroupDelayFrames() override;
+
     void loadEngineEffectParameters(
             const QMap<QString, EngineEffectParameterPointer>& parameters) override;
 

@@ -9,7 +9,8 @@ lv2: $(BUILD_DIR)/lv2/dj-master-limiter.lv2/limiter.so $(BUILD_DIR)/lv2/dj-three
 
 $(BUILD_DIR)/lv2/dj-master-limiter.lv2/limiter.so: lv2/dj-master-limiter.lv2/limiter.c lv2/dj-master-limiter.lv2/limiter.ttl lv2/dj-master-limiter.lv2/manifest.ttl
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -fPIC -shared $< -o $@ $(shell pkg-config --cflags --libs lv2) -lm
+	$(CC) $(CFLAGS) -fPIC -shared $< -o $@.new $(shell pkg-config --cflags --libs lv2) -lm
+	mv $@.new $@
 	cp lv2/dj-master-limiter.lv2/*.ttl $(@D)/
 
 $(BUILD_DIR)/lv2/dj-three-beat-delay.lv2/delay.so: lv2/dj-three-beat-delay.lv2/delay.c lv2/dj-three-beat-delay.lv2/delay.ttl lv2/dj-three-beat-delay.lv2/manifest.ttl

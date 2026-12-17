@@ -3,6 +3,7 @@
 #include <QScopedPointer>
 
 #include "engine/channels/enginechannel.h"
+#include "engine/deckhardclip.h"
 #include "preferences/usersettings.h"
 #include "soundio/soundmanagerutil.h"
 #include "track/track_decl.h"
@@ -105,6 +106,7 @@ class EngineDeck : public EngineChannel, public AudioDestination {
     UserSettingsPointer m_pConfig;
     EngineBuffer* m_pBuffer;
     EnginePregain* m_pPregain;
+    mixxx::DeckHardClip m_deckHardClip;
 
 #ifdef __STEM__
     // Stem buffer used to retrieve all the channel to mix together

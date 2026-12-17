@@ -13,6 +13,7 @@
 #include "engine/channelhandle.h"
 #include "engine/channels/enginechannel.h"
 #include "engine/effects/groupfeaturestate.h"
+#include "engine/effects/engineeffectsdelay.h"
 #include "engine/engineobject.h"
 #include "preferences/usersettings.h"
 #include "recording/recordingmanager.h"
@@ -314,6 +315,8 @@ class EngineMixer : public QObject, public AudioSource {
     std::unique_ptr<EngineTalkoverDucking> m_pTalkoverDucking;
     std::unique_ptr<EngineDelay> m_pMainDelay;
     std::unique_ptr<EngineDelay> m_pHeadDelay;
+    EngineEffectsDelay m_cueEffectDelay;
+    SINT m_mainEffectLatency = 0;
     std::unique_ptr<EngineDelay> m_pBoothDelay;
     std::unique_ptr<EngineDelay> m_pLatencyCompensationDelay;
 

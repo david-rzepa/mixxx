@@ -15,6 +15,10 @@ LV2EffectProcessor::LV2EffectProcessor(LV2EffectManifestPointer pManifest)
     m_outputR = new float[kMaxEngineSamples];
 }
 
+SINT LV2EffectProcessor::getGroupDelayFrames() {
+    return m_pManifest->id() == QStringLiteral("https://dave.local/lv2/master-limiter") ? 240 : 0;
+}
+
 void LV2EffectProcessor::loadEngineEffectParameters(
         const QMap<QString, EngineEffectParameterPointer>& parameters) {
     m_LV2parameters = new float[parameters.size()];

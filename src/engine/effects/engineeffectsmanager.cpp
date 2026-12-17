@@ -169,6 +169,7 @@ void EngineEffectsManager::processInner(
         CSAMPLE_GAIN oldGain,
         CSAMPLE_GAIN newGain,
         bool fadeout) {
+    m_lastProcessLatency = 0;
     const QList<EngineEffectChain*>& chains = m_chainsByStage.value(stage);
 
     if (pIn == pOut) {
@@ -185,6 +186,7 @@ void EngineEffectsManager::processInner(
                             sampleRate,
                             groupFeatures,
                             fadeout)) {
+                    m_lastProcessLatency += pChain->lastProcessLatency();
                 }
             }
         }
@@ -223,6 +225,7 @@ void EngineEffectsManager::processInner(
                             sampleRate,
                             groupFeatures,
                             fadeout)) {
+                    m_lastProcessLatency += pChain->lastProcessLatency();
                     // Output of this chain becomes the input of the next chain.
                     pIntermediateInput = pIntermediateOutput;
                 }

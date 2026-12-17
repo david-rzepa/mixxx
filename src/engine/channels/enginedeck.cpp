@@ -202,7 +202,7 @@ void EngineDeck::processStem(CSAMPLE* pOut, const std::size_t bufferSize) {
     SampleUtil::mixMultichannelToStereo(pOut, pIn, numFrames, chCount);
 
     if (isPrimaryDeck()) {
-        mixxx::hardClipDeckStems(pOut, pIn, numFrames, static_cast<int>(chCount));
+        m_deckHardClip.process(pIn, numFrames, static_cast<int>(chCount), pOut);
     }
     m_activeStemCount = static_cast<int>(stemCount);
 }
@@ -302,7 +302,7 @@ void EngineDeck::process(CSAMPLE* pOut, const std::size_t bufferSize) {
             && m_activeStemCount == 0
 #endif
     ) {
-        mixxx::hardClipDeck(pOut, bufferSize);
+        m_deckHardClip.process(pOut, bufferSize / 2, 2);
     }
 
     EngineEffectsManager* pEngineEffectsManager = m_pEffectsManager->getEngineEffectsManager();

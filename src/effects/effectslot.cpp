@@ -289,6 +289,7 @@ unsigned int EffectSlot::numParameters(
 
 void EffectSlot::setEnabled(bool enabled) {
     m_pControlEnabled->set(enabled);
+    updateEngineState();
 }
 
 EffectParameterSlotBasePointer EffectSlot::getEffectParameterSlot(

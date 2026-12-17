@@ -69,7 +69,10 @@ class EngineEffectsManager final : public EffectsRequestHandler {
             const EffectsRequest& message,
             EffectsResponsePipe* pResponsePipe) override;
 
+    SINT lastProcessLatency() const { return m_lastProcessLatency; }
+
   private:
+    SINT m_lastProcessLatency = 0;
     QString debugString() const {
         return QString("EngineEffectsManager");
     }
