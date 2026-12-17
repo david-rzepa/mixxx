@@ -11,6 +11,7 @@
 #include "util/messagepipe.h"
 
 class EngineEffectChain;
+class RouteDelay;
 class EngineEffect;
 
 struct EffectsRequest {
@@ -73,6 +74,7 @@ struct EffectsRequest {
         } RemoveEffectChain;
         struct {
             ChannelHandle channelHandle;
+            ChannelHandleMap<std::unique_ptr<RouteDelay>>* dryDelays;
         } EnableInputChannelForChain;
         struct {
             ChannelHandle channelHandle;

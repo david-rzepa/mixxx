@@ -432,6 +432,8 @@ void EffectChain::enableForInputChannel(const ChannelHandleAndGroup& handleGroup
     request->type = EffectsRequest::ENABLE_EFFECT_CHAIN_FOR_INPUT_CHANNEL;
     request->pTargetChain = m_pEngineEffectChain;
     request->EnableInputChannelForChain.channelHandle = handleGroup.handle();
+    request->EnableInputChannelForChain.dryDelays = m_pEngineEffectChain->prepareDryDelays(
+            handleGroup.handle(), m_pEffectsManager->registeredOutputChannels());
 
     // Initialize EffectStates for the input channel here in the main thread to
     // avoid allocating memory in the realtime audio callback thread.

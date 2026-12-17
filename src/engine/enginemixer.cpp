@@ -61,10 +61,7 @@ EngineMixer::EngineMixer(UserSettingsPointer pConfig,
           m_talkover(kMaxEngineSamples),
           m_talkoverHeadphones(kMaxEngineSamples),
           m_sidechainMix(kMaxEngineSamples),
-          // Two areas of kMaxEngineSamples samples: a per-sub-channel work
-          // buffer for the stem mixing and the mix buffer of the headphone
-          // pass (see ChannelMixer::applyEffects.. methods).
-          m_channelMixerTempBuffer(2 * kMaxEngineSamples),
+          m_stemScratch(mixxx::kMaxSupportedStems * kMaxEngineSamples),
           m_pWorkerScheduler(make_parented<EngineWorkerScheduler>(this)),
           m_pEngineSync(std::make_unique<EngineSync>(pConfig)),
           m_pMainGain(std::make_unique<ControlAudioTaperPot>(
@@ -263,6 +260,10 @@ void EngineMixer::processChannels(std::size_t bufferSize) {
 
         EngineChannel::ActiveState activeState = pChannel->updateActiveState();
         if (activeState == EngineChannel::ActiveState::Inactive) {
+            if (pChannelInfo->deckOutputConnected) {
+                pChannelInfo->deckOutputDelay->reset();
+                pChannelInfo->m_pBuffer.clear(bufferSize);
+            }
             continue;
         }
 
@@ -387,6 +388,7 @@ void EngineMixer::process(const std::size_t bufferSize) {
     }
 
     // Prepare all channels for output
+    ++m_callback;
     processChannels(bufferSize);
 
     // Compute headphone mix
@@ -404,11 +406,13 @@ void EngineMixer::process(const std::size_t bufferSize) {
     // Mix all the PFL enabled channels together.
     m_headphoneGain.setGain(pflMixGainInHeadphones);
 
+    m_cueLatency = 0;
     if (headphoneEnabled) {
         // Process effects and mix PFL channels together for the headphones.
         // Effects will be reprocessed post-fader for the crossfader buses
         // and main mix, so the channel input buffers cannot be modified here.
-        ChannelMixer::applyEffectsAndMixChannels(
+        m_cueLatency = ChannelMixer::applyEffectsAndMixChannels(
+                &ChannelInfo::cue, m_callback,
                 m_headphoneGain,
                 m_activeHeadphoneChannels,
                 &m_channelHeadphoneGainCache,
@@ -417,7 +421,7 @@ void EngineMixer::process(const std::size_t bufferSize) {
                 bufferSize,
                 m_sampleRate,
                 m_pEngineEffectsManager,
-                m_channelMixerTempBuffer.data());
+                m_stemScratch.data());
 
         // Process headphone channel effects
         if (m_pEngineEffectsManager) {
@@ -438,12 +442,18 @@ void EngineMixer::process(const std::size_t bufferSize) {
                     bufferSize,
                     m_sampleRate,
                     headphoneFeatures);
+            if (!m_activeHeadphoneChannels.isEmpty()) {
+                m_cueLatency += m_pEngineEffectsManager->lastProcessLatency();
+            }
         }
+    } else {
+        m_cueEffectDelay.reset();
+        m_headphoneOutputDelay.reset();
     }
 
     // Mix all the talkover enabled channels together.
-    // Effects processing is done in place to avoid unnecessary buffer copying.
-    ChannelMixer::applyEffectsInPlaceAndMixChannels(
+    m_talkoverLatency = ChannelMixer::applyEffectsAndMixChannels(
+            &ChannelInfo::talkover, m_callback,
             m_talkoverGain,
             m_activeTalkoverChannels,
             &m_channelTalkoverGainCache,
@@ -452,7 +462,7 @@ void EngineMixer::process(const std::size_t bufferSize) {
             bufferSize,
             m_sampleRate,
             m_pEngineEffectsManager,
-            m_channelMixerTempBuffer.data());
+            m_stemScratch.data());
 
     // Process effects on all microphones mixed together
     // We have no metadata for mixed effect buses, so use an empty GroupFeatureState.
@@ -467,6 +477,7 @@ void EngineMixer::process(const std::size_t bufferSize) {
                 busFeatures,
                 CSAMPLE_GAIN_ONE,
                 CSAMPLE_GAIN_ONE);
+        m_talkoverLatency += m_pEngineEffectsManager->lastProcessLatency();
     }
 
     switch (m_pTalkoverDucking->getMode()) {
@@ -498,50 +509,33 @@ void EngineMixer::process(const std::size_t bufferSize) {
     // channel volume faders and crossfader.
     m_mainGain.setGains(crossfaderLeftGain, 1.0f, crossfaderRightGain);
 
-    for (int o = EngineChannel::LEFT; o <= EngineChannel::RIGHT; o++) {
-        ChannelMixer::applyEffectsInPlaceAndMixChannels(m_mainGain,
-                m_activeBusChannels[o],
-                &m_channelMainGainCache, // no [o] because the old gain
-                                         // follows an orientation switch
-                m_outputBusBuffers[o].data(),
-                m_mainHandle.handle(),
-                bufferSize,
-                m_sampleRate,
-                m_pEngineEffectsManager,
-                m_channelMixerTempBuffer.data());
+    const std::array busHandles{m_busCrossfaderLeftHandle.handle(),
+            m_busCrossfaderCenterHandle.handle(), m_busCrossfaderRightHandle.handle()};
+    std::array<SINT, 3> busLatency{};
+    m_busLatency = 0;
+    for (int o = EngineChannel::LEFT; o <= EngineChannel::RIGHT; ++o) {
+        auto* bus = m_outputBusBuffers[o].data();
+        busLatency[o] = ChannelMixer::applyEffectsAndMixChannels(
+                &ChannelInfo::main, m_callback, m_mainGain, m_activeBusChannels[o],
+                &m_channelMainGainCache, bus, m_mainHandle.handle(), bufferSize, m_sampleRate,
+                m_pEngineEffectsManager, m_stemScratch.data());
+        m_pEngineEffectsManager->processPostFaderInPlace(busHandles[o],
+                m_mainHandle.handle(), bus, bufferSize, m_sampleRate, busFeatures);
+        busLatency[o] += m_pEngineEffectsManager->lastProcessLatency();
+        if (!m_activeBusChannels[o].isEmpty()) {
+            m_busLatency = std::max(m_busLatency, busLatency[o]);
+        }
+    }
+    for (int o = EngineChannel::LEFT; o <= EngineChannel::RIGHT; ++o) {
+        m_busDelays[o].process(m_outputBusBuffers[o].data(), bufferSize, m_busLatency - busLatency[o]);
     }
 
-    // Process crossfader orientation bus channel effects
-    if (m_pEngineEffectsManager) {
-        m_pEngineEffectsManager->processPostFaderInPlace(
-                m_busCrossfaderLeftHandle.handle(),
-                m_mainHandle.handle(),
-                m_outputBusBuffers[EngineChannel::LEFT].data(),
-                bufferSize,
-                m_sampleRate,
-                busFeatures,
-                CSAMPLE_GAIN_ONE,
-                CSAMPLE_GAIN_ONE);
-        m_pEngineEffectsManager->processPostFaderInPlace(
-                m_busCrossfaderCenterHandle.handle(),
-                m_mainHandle.handle(),
-                m_outputBusBuffers[EngineChannel::CENTER].data(),
-                bufferSize,
-                m_sampleRate,
-                busFeatures,
-                CSAMPLE_GAIN_ONE,
-                CSAMPLE_GAIN_ONE);
-        m_pEngineEffectsManager->processPostFaderInPlace(
-                m_busCrossfaderRightHandle.handle(),
-                m_mainHandle.handle(),
-                m_outputBusBuffers[EngineChannel::RIGHT].data(),
-                bufferSize,
-                m_sampleRate,
-                busFeatures,
-                CSAMPLE_GAIN_ONE,
-                CSAMPLE_GAIN_ONE);
+    m_deckOutputLatency = 0;
+    for (auto* info : std::as_const(m_activeChannels)) {
+        if (info && info->deckOutputConnected && info->main.lastCallback != m_callback) {
+            m_deckOutputLatency = std::max(m_deckOutputLatency, info->m_pChannel->inputLatencyFrames());
+        }
     }
-
     if (mainEnabled) {
         // Mix the crossfader orientation buffers together into the main mix
         SampleUtil::copy3WithGain(m_main.data(),
@@ -749,6 +743,19 @@ void EngineMixer::process(const std::size_t bufferSize) {
                     bufferSize,
                     m_sampleRate,
                     mainFeatures);
+            const SINT outputLatency = m_pEngineEffectsManager->lastProcessLatency();
+            alignExternalOutputs(bufferSize, m_mixLatency + outputLatency);
+            if (headphoneEnabled) {
+                m_headphoneOutputDelay.process(m_head.data(), bufferSize, outputLatency);
+            }
+            if (boothEnabled) {
+                const SINT boothLatency = configuredMicMonitorMode == MicMonitorMode::DirectMonitor
+                        ? m_busLatency : m_mixLatency;
+                m_boothEffectDelay.process(m_booth.data(), bufferSize,
+                        m_mixLatency - boothLatency + outputLatency);
+            } else {
+                m_boothEffectDelay.reset();
+            }
         }
 
         // Balance values
@@ -793,8 +800,14 @@ void EngineMixer::process(const std::size_t bufferSize) {
             m_pBoothDelay->process(m_booth.data(), bufferSize);
         }
     } else {
+        alignExternalOutputs(bufferSize, std::max(m_busLatency, m_deckOutputLatency));
         m_main.clear(bufferSize);
         m_booth.clear(bufferSize);
+        m_mainEffectDelay.reset();
+        m_cueEffectDelay.reset();
+        m_talkoverEffectDelay.reset();
+        m_headphoneOutputDelay.reset();
+        m_boothEffectDelay.reset();
     }
     if (headphoneEnabled) {
         m_pHeadDelay->process(m_head.data(), bufferSize);
@@ -818,15 +831,20 @@ void EngineMixer::applyMainEffects(std::size_t bufferSize) {
                 mainFeatures,
                 CSAMPLE_GAIN_ONE,
                 CSAMPLE_GAIN_ONE);
-        m_mainEffectLatency = m_pEngineEffectsManager->lastProcessLatency();
+        const SINT mainLatency = m_busLatency + m_pEngineEffectsManager->lastProcessLatency();
+        m_mixLatency = std::max({mainLatency, m_cueLatency, m_deckOutputLatency});
+        if (m_numMicsConfigured > 0 && !m_activeTalkoverChannels.isEmpty()) {
+            m_mixLatency = std::max(m_mixLatency, m_talkoverLatency);
+        }
+        m_mainEffectDelay.process(m_main.data(), bufferSize, m_mixLatency - mainLatency);
+        m_talkoverEffectDelay.process(m_talkover.data(), bufferSize, m_mixLatency - m_talkoverLatency);
     }
 }
 
 void EngineMixer::processHeadphones(
         const CSAMPLE_GAIN mainMixGainInHeadphones,
         std::size_t bufferSize) {
-    m_cueEffectDelay.setDelayFrames(m_mainEffectLatency);
-    m_cueEffectDelay.process(m_head.data(), bufferSize);
+    m_cueEffectDelay.process(m_head.data(), bufferSize, m_mixLatency - m_cueLatency);
     // Add main mix to headphones
     SampleUtil::addWithRampingGain(
             m_head.data(),
@@ -878,6 +896,13 @@ void EngineMixer::addChannel(std::unique_ptr<EngineChannel> pChannel) {
     pChannelInfo->m_pMuteControl->setButtonMode(mixxx::control::ButtonMode::PowerWindow);
     pChannelInfo->m_pBuffer = mixxx::SampleBuffer(kMaxEngineSamples);
     pChannelInfo->m_pBuffer.clear();
+    pChannelInfo->m_scratch = mixxx::SampleBuffer(kMaxEngineSamples);
+    if (pChannelInfo->m_pChannel->isPrimaryDeck()) {
+        pChannelInfo->deckOutputDelay = std::make_unique<RouteDelay>();
+        for (auto* route : {&pChannelInfo->main, &pChannelInfo->cue, &pChannelInfo->talkover}) {
+            route->stemDelays = std::make_unique<RouteDelay[]>(mixxx::kMaxSupportedStems);
+        }
+    }
     EngineBuffer* pBuffer = pChannelInfo->m_pChannel->getEngineBuffer();
     m_channels.append(std::move(pChannelInfo));
     constexpr GainCache gainCacheDefault = {0, false};
@@ -962,6 +987,36 @@ std::span<const CSAMPLE> EngineMixer::buffer(const AudioOutput& output) const {
     }
 }
 
+void EngineMixer::setDeckOutputConnected(int index, bool connected) {
+    const auto group = PlayerManager::groupForDeck(index);
+    for (const auto& info : std::as_const(m_channels)) {
+        if (info->deckOutputDelay && info->m_pChannel->getGroup() == group) {
+            info->deckOutputConnected = connected;
+            info->deckOutputDelay->reset();
+            return;
+        }
+    }
+}
+
+void EngineMixer::alignExternalOutputs(std::size_t bufferSize, SINT latency) {
+    for (auto* info : std::as_const(m_activeChannels)) {
+        if (!info || !info->deckOutputConnected) {
+            continue;
+        }
+        const SINT pathLatency = info->main.lastCallback == m_callback
+                ? info->main.latency
+                : info->m_pChannel->inputLatencyFrames();
+        info->deckOutputDelay->process(info->m_pBuffer.data(), bufferSize, latency - pathLatency);
+    }
+    for (int o = EngineChannel::LEFT; o <= EngineChannel::RIGHT; ++o) {
+        if (m_bBusOutputConnected[o]) {
+            m_busOutputDelays[o].process(m_outputBusBuffers[o].data(), bufferSize, latency - m_busLatency);
+        } else {
+            m_busOutputDelays[o].reset();
+        }
+    }
+}
+
 void EngineMixer::onOutputConnected(const AudioOutput& output) {
     switch (output.getType()) {
     case AudioPathType::Main:
@@ -980,7 +1035,7 @@ void EngineMixer::onOutputConnected(const AudioOutput& output) {
         m_bBusOutputConnected[output.getIndex()] = true;
         break;
     case AudioPathType::Deck:
-        // We don't track enabled decks.
+        setDeckOutputConnected(output.getIndex(), true);
         break;
     case AudioPathType::RecordBroadcast:
         // We don't track enabled sidechain.
@@ -1006,7 +1061,7 @@ void EngineMixer::onOutputDisconnected(const AudioOutput& output) {
         m_bBusOutputConnected[output.getIndex()] = false;
         break;
     case AudioPathType::Deck:
-        // We don't track enabled decks.
+        setDeckOutputConnected(output.getIndex(), false);
         break;
     case AudioPathType::RecordBroadcast:
         // We don't track enabled sidechain.

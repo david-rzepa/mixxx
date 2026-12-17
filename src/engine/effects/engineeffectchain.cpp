@@ -81,7 +81,7 @@ bool EngineEffectChain::updateParameters(const EffectsRequest& message) {
     // TODO(rryan): Parameter interpolation.
     m_mixMode = message.SetEffectChainParameters.mix_mode;
     m_dMix = static_cast<CSAMPLE>(message.SetEffectChainParameters.mix);
-    m_enableState = message.SetEffectParameters.enabled;
+    m_enableState = message.SetEffectChainParameters.enabled;
     return true;
 }
 
@@ -123,6 +123,8 @@ bool EngineEffectChain::processEffectsRequest(const EffectsRequest& message,
                      << message.pTargetChain
                      << message.EnableInputChannelForChain.channelHandle;
         }
+        m_activeDryDelays[message.EnableInputChannelForChain.channelHandle] =
+                message.EnableInputChannelForChain.dryDelays;
         response.success = enableForInputChannel(
                 message.EnableInputChannelForChain.channelHandle);
         break;
@@ -141,6 +143,17 @@ bool EngineEffectChain::processEffectsRequest(const EffectsRequest& message,
     }
     pResponsePipe->writeMessage(response);
     return true;
+}
+
+EngineEffectChain::DryDelays* EngineEffectChain::prepareDryDelays(
+        ChannelHandle inputHandle, const QSet<ChannelHandleAndGroup>& outputs) {
+    auto [it, inserted] = m_dryDelays.try_emplace(inputHandle);
+    if (inserted) {
+        for (const auto& output : outputs) {
+            it->second[output.handle()] = std::make_unique<RouteDelay>();
+        }
+    }
+    return &it->second;
 }
 
 bool EngineEffectChain::enableForInputChannel(ChannelHandle inputHandle) {
@@ -226,10 +239,6 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
 
     bool processingOccured = false;
     if (effectiveChainEnableState != EffectEnableState::Disabled) {
-        // Ramping code inside the effects need to access the original samples
-        // after writing to the output buffer. This requires not to use the same buffer
-        // for in and output: Also, ChannelMixer::applyEffectsAndMixChannels
-        // requires that the input buffer does not get modified.
         CSAMPLE* pIntermediateInput = pIn;
         CSAMPLE* pIntermediateOutput;
         SINT effectChainGroupDelayFrames = 0;
@@ -267,7 +276,7 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
                                 m_mixMode == EffectChainMixMode::DryPlusWet;
 
                         if (!skipAddingDry) {
-                            for (SINT i = 0; i <= static_cast<SINT>(numSamples); ++i) {
+                            for (SINT i = 0; i < static_cast<SINT>(numSamples); ++i) {
                                 pIntermediateOutput[i] += pIntermediateInput[i];
                             }
                         }
@@ -285,11 +294,17 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
         }
 
         m_lastProcessLatency = effectChainGroupDelayFrames;
-        m_effectsDelay.setDelayFrames(effectChainGroupDelayFrames);
-        SampleUtil::copy(m_dryBuffer.data(), pIn, numSamples);
-        m_effectsDelay.process(m_dryBuffer.data(), numSamples);
-
+        auto* delays = m_activeDryDelays.at(inputHandle);
+        VERIFY_OR_DEBUG_ASSERT(delays && delays->at(outputHandle)) {
+            return false;
+        }
+        auto& delay = *delays->at(outputHandle);
+        if (!processingOccured || effectiveChainEnableState == EffectEnableState::Enabling) {
+            delay.reset();
+        }
         if (processingOccured) {
+            SampleUtil::copy(m_dryBuffer.data(), pIn, numSamples);
+            delay.process(m_dryBuffer.data(), numSamples, effectChainGroupDelayFrames);
             // pIntermediateInput is the output of the last processed effect. It would be the
             // intermediate input of the next effect if there was one.
             if (m_mixMode == EffectChainMixMode::DrySlashWet) {

@@ -7,9 +7,7 @@
 #include "util/sample.h"
 
 EngineEffectsManager::EngineEffectsManager(EffectsResponsePipe&& responsePipe)
-        : m_responsePipe(std::move(responsePipe)),
-          m_buffer1(kMaxEngineSamples),
-          m_buffer2(kMaxEngineSamples) {
+        : m_responsePipe(std::move(responsePipe)) {
     // Try to prevent memory allocation.
     m_effects.reserve(256);
 }
@@ -104,7 +102,6 @@ void EngineEffectsManager::processPreFaderInPlace(const ChannelHandle& inputHand
             inputHandle,
             outputHandle,
             pInOut,
-            pInOut,
             numSamples,
             sampleRate,
             featureState);
@@ -124,31 +121,6 @@ void EngineEffectsManager::processPostFaderInPlace(
             inputHandle,
             outputHandle,
             pInOut,
-            pInOut,
-            numSamples,
-            sampleRate,
-            groupFeatures,
-            oldGain,
-            newGain,
-            fadeout);
-}
-
-void EngineEffectsManager::processPostFaderAndMix(
-        const ChannelHandle& inputHandle,
-        const ChannelHandle& outputHandle,
-        CSAMPLE* pIn,
-        CSAMPLE* pOut,
-        std::size_t numSamples,
-        mixxx::audio::SampleRate sampleRate,
-        const GroupFeatureState& groupFeatures,
-        CSAMPLE_GAIN oldGain,
-        CSAMPLE_GAIN newGain,
-        bool fadeout) {
-    processInner(SignalProcessingStage::Postfader,
-            inputHandle,
-            outputHandle,
-            pIn,
-            pOut,
             numSamples,
             sampleRate,
             groupFeatures,
@@ -161,8 +133,7 @@ void EngineEffectsManager::processInner(
         const SignalProcessingStage stage,
         const ChannelHandle& inputHandle,
         const ChannelHandle& outputHandle,
-        CSAMPLE* pIn,
-        CSAMPLE* pOut,
+        CSAMPLE* pInOut,
         std::size_t numSamples,
         mixxx::audio::SampleRate sampleRate,
         const GroupFeatureState& groupFeatures,
@@ -172,68 +143,18 @@ void EngineEffectsManager::processInner(
     m_lastProcessLatency = 0;
     const QList<EngineEffectChain*>& chains = m_chainsByStage.value(stage);
 
-    if (pIn == pOut) {
-        // Gain and effects are applied to the buffer in place,
-        // modifying the original input buffer
-        SampleUtil::applyRampingGain(pIn, oldGain, newGain, numSamples);
-        for (EngineEffectChain* pChain : chains) {
-            if (pChain) {
-                if (pChain->process(inputHandle,
-                            outputHandle,
-                            pIn,
-                            pOut,
-                            numSamples,
-                            sampleRate,
-                            groupFeatures,
-                            fadeout)) {
-                    m_lastProcessLatency += pChain->lastProcessLatency();
-                }
-            }
+    SampleUtil::applyRampingGain(pInOut, oldGain, newGain, numSamples);
+    for (EngineEffectChain* pChain : chains) {
+        if (pChain && pChain->process(inputHandle,
+                              outputHandle,
+                              pInOut,
+                              pInOut,
+                              numSamples,
+                              sampleRate,
+                              groupFeatures,
+                              fadeout)) {
+            m_lastProcessLatency += pChain->lastProcessLatency();
         }
-    } else {
-        // Do not modify the input buffer.
-        // 1. Copy input buffer to a temporary buffer
-        // 2. Apply gain to temporary buffer
-        // 2. Process temporary buffer with each effect chain in series
-        // 3. Mix the temporary buffer into pOut
-        //    ChannelMixer::applyEffectsAndMixChannels use
-        //    this to mix channels into pOut regardless of whether any effects were processed.
-        CSAMPLE* pIntermediateInput = m_buffer1.data();
-        if (oldGain == CSAMPLE_GAIN_ONE && newGain == CSAMPLE_GAIN_ONE) {
-            // Avoid an unnecessary copy. EngineEffectChain::process does not modify the
-            // input buffer when its input & output buffers are different, so this is okay.
-            pIntermediateInput = pIn;
-        } else {
-            SampleUtil::copyWithRampingGain(pIntermediateInput, pIn, oldGain, newGain, numSamples);
-        }
-
-        CSAMPLE* pIntermediateOutput;
-        for (EngineEffectChain* pChain : chains) {
-            if (pChain) {
-                // Select an unused intermediate buffer for the next output
-                if (pIntermediateInput == m_buffer1.data()) {
-                    pIntermediateOutput = m_buffer2.data();
-                } else {
-                    pIntermediateOutput = m_buffer1.data();
-                }
-
-                if (pChain->process(inputHandle,
-                            outputHandle,
-                            pIntermediateInput,
-                            pIntermediateOutput,
-                            numSamples,
-                            sampleRate,
-                            groupFeatures,
-                            fadeout)) {
-                    m_lastProcessLatency += pChain->lastProcessLatency();
-                    // Output of this chain becomes the input of the next chain.
-                    pIntermediateInput = pIntermediateOutput;
-                }
-            }
-        }
-        // pIntermediateInput is the output of the last processed chain. It would
-        // be the intermediate input of the next chain if there was one.
-        SampleUtil::add(pOut, pIntermediateInput, numSamples);
     }
 }
 

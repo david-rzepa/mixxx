@@ -14,8 +14,16 @@ for plugin in dj-master-limiter latency-test; do
     fi
     cp "$source_dir"/*.ttl "$test_dir/$plugin.lv2/"
     cc -O2 -fPIC -shared "$source_dir/$binary.c" -o "$test_dir/$plugin.lv2/$binary.so" -lm
- done
+done
 QT_QPA_PLATFORM=offscreen LV2_PATH="$test_dir" "$root/build/mixxx-test" \
-    --gtest_filter='EngineMixerTestSuite/EngineMixerTest.MasterLimiterAndCueStayAligned/SingleChannelPFL:EngineMixerTestSuite/EngineMixerTest.CueEffectDoesNotDelaySourceTwice/SingleChannelPFL' \
-    --resource-path "$root/res"
+    --gtest_filter='RouteDelayTest.*:MixerLatencyTest.*:EngineMixerTestSuite/EngineMixerTest.MasterLimiterAndCueStayAligned/SingleChannelPFL:EngineMixerTestSuite/EngineMixerTest.CueEffectDoesNotDelaySourceTwice/SingleChannelPFL' \
+    --gtest_output="xml:$test_dir/results.xml" --resource-path "$root/res"
+python3 - "$test_dir/results.xml" <<'PYTHON'
+import sys
+from xml.etree import ElementTree
+
+tests = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+if not tests or any(test.get("result") != "completed" for test in tests):
+    sys.exit("Latency tests were missing or skipped")
+PYTHON
 python3 "$root/custom/dj-tools/tests/master-limiter-test.py" "$test_dir/dj-master-limiter.lv2/limiter.so"

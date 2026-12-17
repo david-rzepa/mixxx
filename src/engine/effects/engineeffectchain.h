@@ -2,16 +2,19 @@
 
 #include <QList>
 #include <QString>
+#include <map>
+#include <memory>
 
 #include "audio/types.h"
 #include "engine/channelhandle.h"
-#include "engine/effects/engineeffectsdelay.h"
 #include "engine/effects/message.h"
+#include "engine/routedelay.h"
 #include "util/class.h"
 #include "util/samplebuffer.h"
 #include "util/types.h"
 
 class EngineEffect;
+struct GroupFeatureState;
 
 /// EngineEffectChain is the audio thread counterpart of EffectChain.
 /// The lifetime of EngineEffectChain corresponds to the lifetime of
@@ -44,6 +47,10 @@ class EngineEffectChain final : public EffectsRequestHandler {
             const mixxx::audio::SampleRate sampleRate,
             const GroupFeatureState& groupFeatures,
             bool fadeout);
+
+    using DryDelays = ChannelHandleMap<std::unique_ptr<RouteDelay>>;
+    DryDelays* prepareDryDelays(ChannelHandle inputHandle,
+            const QSet<ChannelHandleAndGroup>& outputs);
 
     SINT lastProcessLatency() const { return m_lastProcessLatency; }
 
@@ -78,7 +85,8 @@ class EngineEffectChain final : public EffectsRequestHandler {
     mixxx::SampleBuffer m_dryBuffer;
     ChannelHandleMap<ChannelStatus> m_outputChannelMap;
     ChannelHandleMap<ChannelHandleMap<ChannelStatus>> m_chainStatusForChannelMatrix;
-    EngineEffectsDelay m_effectsDelay;
+    std::map<ChannelHandle, DryDelays> m_dryDelays;
+    ChannelHandleMap<DryDelays*> m_activeDryDelays;
 
     DISALLOW_COPY_AND_ASSIGN(EngineEffectChain);
 };

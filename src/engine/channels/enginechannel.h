@@ -63,6 +63,10 @@ class EngineChannel : public EngineObject {
         m_channelIndex = channelIndex;
     }
 
+    SINT inputLatencyFrames() const {
+        return m_inputLatencyFrames;
+    }
+
     virtual void postProcessLocalBpm() {
     }
 
@@ -107,6 +111,7 @@ class EngineChannel : public EngineObject {
     // It is used to check for valid bpm targets by the sync code.
     const bool m_bIsPrimaryDeck;
     bool m_active;
+    SINT m_inputLatencyFrames = 0;
 
   private slots:
     void slotOrientationLeft(double v);

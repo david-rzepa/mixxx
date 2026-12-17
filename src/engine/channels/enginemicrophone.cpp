@@ -67,6 +67,7 @@ void EngineMicrophone::receiveBuffer(
 }
 
 void EngineMicrophone::process(CSAMPLE* pOut, const std::size_t bufferSize) {
+    m_inputLatencyFrames = 0;
     // If configured read into the output buffer.
     // Otherwise, skip the appropriate number of samples to throw them away.
     const CSAMPLE* sampleBuffer = m_sampleBuffer; // save pointer on stack
@@ -80,6 +81,7 @@ void EngineMicrophone::process(CSAMPLE* pOut, const std::size_t bufferSize) {
                     pOut,
                     bufferSize,
                     mixxx::audio::SampleRate::fromDouble(m_sampleRate.get()));
+            m_inputLatencyFrames += pEngineEffectsManager->lastProcessLatency();
         }
     } else {
         SampleUtil::clear(pOut, bufferSize);

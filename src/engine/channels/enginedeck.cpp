@@ -27,6 +27,7 @@ EngineDeck::EngineDeck(
                   primaryDeck),
           m_pConfig(pConfig),
 #ifdef __STEM__
+          m_stemBuffer(kMaxEngineSamples * mixxx::kMaxSupportedStems),
           m_stemClonedState(false),
           m_activeStemCount(0),
 #endif
@@ -142,9 +143,7 @@ void EngineDeck::processStem(CSAMPLE* pOut, const std::size_t bufferSize) {
     };
     SINT numFrames = bufferSize / mixxx::kEngineChannelOutputCount;
     std::size_t allChannelBufferSize = bufferSize * stemCount;
-    if (m_stemBuffer.size() < static_cast<SINT>(allChannelBufferSize)) {
-        m_stemBuffer = mixxx::SampleBuffer(allChannelBufferSize);
-    }
+    DEBUG_ASSERT(m_stemBuffer.size() >= static_cast<SINT>(allChannelBufferSize));
     m_pBuffer->process(m_stemBuffer.data(), allChannelBufferSize);
 
     // Apply the pregain before any per-stem processing. Its speed dependent
@@ -249,6 +248,7 @@ void EngineDeck::copySubChannel(CSAMPLE* pDest, int index, std::size_t numSample
 #endif
 
 void EngineDeck::process(CSAMPLE* pOut, const std::size_t bufferSize) {
+    m_inputLatencyFrames = 0;
 #ifdef __STEM__
     // processStem() sets this to the number of stems it has prepared for
     // ChannelMixer. Reset it here so that ChannelMixer does not pick up stale
@@ -297,6 +297,7 @@ void EngineDeck::process(CSAMPLE* pOut, const std::size_t bufferSize) {
         m_bPassthroughWasActive = false;
     }
 
+    m_inputLatencyFrames = isPrimaryDeck() ? mixxx::DeckHardClip::kDelayFrames : 0;
     if (isPrimaryDeck()
 #ifdef __STEM__
             && m_activeStemCount == 0
@@ -320,6 +321,7 @@ void EngineDeck::process(CSAMPLE* pOut, const std::size_t bufferSize) {
                     pOut,
                     bufferSize,
                     mixxx::audio::SampleRate::fromDouble(m_sampleRate.get()));
+            m_inputLatencyFrames += pEngineEffectsManager->lastProcessLatency();
         }
     }
 

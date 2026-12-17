@@ -13,8 +13,9 @@
 #include "engine/channelhandle.h"
 #include "engine/channels/enginechannel.h"
 #include "engine/effects/groupfeaturestate.h"
-#include "engine/effects/engineeffectsdelay.h"
+#include "engine/engine.h"
 #include "engine/engineobject.h"
+#include "engine/routedelay.h"
 #include "preferences/usersettings.h"
 #include "recording/recordingmanager.h"
 #include "soundio/soundmanager.h"
@@ -116,6 +117,14 @@ class EngineMixer : public QObject, public AudioSource {
 
     CSAMPLE_GAIN getMainGain(int channelIndex) const;
 
+    struct MixRoute {
+        RouteDelay delay;
+        std::unique_ptr<RouteDelay[]> stemDelays;
+        SINT latency = 0;
+        int stems = 0;
+        uint64_t lastCallback = 0;
+    };
+
     struct ChannelInfo {
         ChannelInfo(int index)
                 : m_index(index) {
@@ -123,6 +132,12 @@ class EngineMixer : public QObject, public AudioSource {
         ChannelHandle m_handle;
         std::unique_ptr<EngineChannel> m_pChannel;
         mixxx::SampleBuffer m_pBuffer;
+        mixxx::SampleBuffer m_scratch;
+        MixRoute main;
+        MixRoute cue;
+        MixRoute talkover;
+        std::unique_ptr<RouteDelay> deckOutputDelay;
+        bool deckOutputConnected = false;
         std::unique_ptr<ControlObject> m_pVolumeControl;
         std::unique_ptr<ControlPushButton> m_pMuteControl;
         GroupFeatureState m_features;
@@ -263,6 +278,8 @@ class EngineMixer : public QObject, public AudioSource {
 
     ChannelHandleFactoryPointer m_pChannelHandleFactory;
     void applyMainEffects(std::size_t bufferSize);
+    void setDeckOutputConnected(int index, bool connected);
+    void alignExternalOutputs(std::size_t bufferSize, SINT latency);
     void processHeadphones(
             const CSAMPLE_GAIN mainMixGainInHeadphones,
             std::size_t bufferSize);
@@ -292,11 +309,19 @@ class EngineMixer : public QObject, public AudioSource {
     mixxx::SampleBuffer m_talkover;
     mixxx::SampleBuffer m_talkoverHeadphones;
     mixxx::SampleBuffer m_sidechainMix;
-    // Temporary buffers for ChannelMixer, used to rebuild the
-    // post-fader mix of channels with sub-channels (stem decks): two areas of
-    // kMaxEngineSamples samples, the first as a per-sub-channel work buffer
-    // and the second as the mix buffer of the headphone pass.
-    mixxx::SampleBuffer m_channelMixerTempBuffer;
+    mixxx::SampleBuffer m_stemScratch;
+    uint64_t m_callback = 0;
+    std::array<RouteDelay, 3> m_busDelays;
+    std::array<RouteDelay, 3> m_busOutputDelays;
+    RouteDelay m_mainEffectDelay;
+    RouteDelay m_talkoverEffectDelay;
+    RouteDelay m_headphoneOutputDelay;
+    RouteDelay m_boothEffectDelay;
+    SINT m_busLatency = 0;
+    SINT m_deckOutputLatency = 0;
+    SINT m_cueLatency = 0;
+    SINT m_talkoverLatency = 0;
+    SINT m_mixLatency = 0;
 
     parented_ptr<EngineWorkerScheduler> m_pWorkerScheduler;
     std::unique_ptr<EngineSync> m_pEngineSync;
@@ -315,8 +340,7 @@ class EngineMixer : public QObject, public AudioSource {
     std::unique_ptr<EngineTalkoverDucking> m_pTalkoverDucking;
     std::unique_ptr<EngineDelay> m_pMainDelay;
     std::unique_ptr<EngineDelay> m_pHeadDelay;
-    EngineEffectsDelay m_cueEffectDelay;
-    SINT m_mainEffectLatency = 0;
+    RouteDelay m_cueEffectDelay;
     std::unique_ptr<EngineDelay> m_pBoothDelay;
     std::unique_ptr<EngineDelay> m_pLatencyCompensationDelay;
 

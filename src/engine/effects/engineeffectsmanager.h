@@ -48,23 +48,6 @@ class EngineEffectsManager final : public EffectsRequestHandler {
             CSAMPLE_GAIN newGain = CSAMPLE_GAIN_ONE,
             bool fadeout = false);
 
-    /// Process the postfader EngineEffectChains, leaving the pIn buffer unmodified
-    /// and mixing the output into the pOut buffer. Using EngineEffectsManager's
-    /// temporary buffers for this avoids the need for ChannelMixer to allocate a
-    /// buffer for every channel, which would potentially require allocation on the
-    /// audio thread because ChannelMixer supports an arbitrary number of channels.
-    void processPostFaderAndMix(
-            const ChannelHandle& inputHandle,
-            const ChannelHandle& outputHandle,
-            CSAMPLE* pIn,
-            CSAMPLE* pOut,
-            std::size_t numSamples,
-            mixxx::audio::SampleRate sampleRate,
-            const GroupFeatureState& groupFeatures,
-            CSAMPLE_GAIN oldGain = CSAMPLE_GAIN_ONE,
-            CSAMPLE_GAIN newGain = CSAMPLE_GAIN_ONE,
-            bool fadeout = false);
-
     bool processEffectsRequest(
             const EffectsRequest& message,
             EffectsResponsePipe* pResponsePipe) override;
@@ -80,18 +63,10 @@ class EngineEffectsManager final : public EffectsRequestHandler {
     bool addEffectChain(EngineEffectChain* pChain, SignalProcessingStage stage);
     bool removeEffectChain(EngineEffectChain* pChain, SignalProcessingStage stage);
 
-    // Take a buffer of numSamples samples of audio from a channel, provided as
-    // pInput, and apply each EngineEffectChain enabled for this channel to it,
-    // putting the resulting output in pOutput. If pInput is equal to pOutput,
-    // then the operation must occur in-place. Both pInput and pOutput are
-    // represented as stereo interleaved samples. There are numSamples total
-    // samples, so numSamples/2 left channel samples and numSamples/2 right
-    // channel samples.
     void processInner(const SignalProcessingStage stage,
             const ChannelHandle& inputHandle,
             const ChannelHandle& outputHandle,
-            CSAMPLE* pIn,
-            CSAMPLE* pOut,
+            CSAMPLE* pInOut,
             std::size_t numSamples,
             mixxx::audio::SampleRate sampleRate,
             const GroupFeatureState& groupFeatures,
@@ -102,7 +77,4 @@ class EngineEffectsManager final : public EffectsRequestHandler {
     EffectsResponsePipe m_responsePipe;
     QHash<SignalProcessingStage, QList<EngineEffectChain*>> m_chainsByStage;
     QList<EngineEffect*> m_effects;
-
-    mixxx::SampleBuffer m_buffer1;
-    mixxx::SampleBuffer m_buffer2;
 };

@@ -68,6 +68,7 @@ void EngineAux::receiveBuffer(
 }
 
 void EngineAux::process(CSAMPLE* pOut, const std::size_t bufferSize) {
+    m_inputLatencyFrames = 0;
     const CSAMPLE* sampleBuffer = m_sampleBuffer; // save pointer on stack
     CSAMPLE_GAIN pregain = static_cast<CSAMPLE_GAIN>(m_pPregain->get());
     if (sampleBuffer) {
@@ -79,6 +80,7 @@ void EngineAux::process(CSAMPLE* pOut, const std::size_t bufferSize) {
                     pOut,
                     bufferSize,
                     mixxx::audio::SampleRate::fromDouble(m_sampleRate.get()));
+            m_inputLatencyFrames += pEngineEffectsManager->lastProcessLatency();
         }
         m_sampleBuffer = nullptr;
     } else {
