@@ -12,7 +12,8 @@ EngineEffectChain::EngineEffectChain(const QString& group,
           m_mixMode(EffectChainMixMode::DrySlashWet),
           m_dMix(0),
           m_buffer1(kMaxEngineSamples),
-          m_buffer2(kMaxEngineSamples) {
+          m_buffer2(kMaxEngineSamples),
+          m_dryBuffer(kMaxEngineSamples) {
     // Try to prevent memory allocation.
     m_effects.reserve(256);
 
@@ -285,7 +286,8 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
 
         m_lastProcessLatency = effectChainGroupDelayFrames;
         m_effectsDelay.setDelayFrames(effectChainGroupDelayFrames);
-        m_effectsDelay.process(pIn, numSamples);
+        SampleUtil::copy(m_dryBuffer.data(), pIn, numSamples);
+        m_effectsDelay.process(m_dryBuffer.data(), numSamples);
 
         if (processingOccured) {
             // pIntermediateInput is the output of the last processed effect. It would be the
@@ -294,7 +296,7 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
                 // Dry/Wet mode: output = (input * (1-mix knob)) + (wet * mix knob)
                 SampleUtil::copy2WithRampingGain(
                         pOut,
-                        pIn,
+                        m_dryBuffer.data(),
                         1.0f - lastCallbackMixKnob,
                         1.0f - currentMixKnob,
                         pIntermediateInput,
@@ -305,7 +307,7 @@ bool EngineEffectChain::process(const ChannelHandle& inputHandle,
                 // Dry+Wet mode: output = input + (wet * mix knob)
                 SampleUtil::copy2WithRampingGain(
                         pOut,
-                        pIn,
+                        m_dryBuffer.data(),
                         1.0f,
                         1.0f,
                         pIntermediateInput,

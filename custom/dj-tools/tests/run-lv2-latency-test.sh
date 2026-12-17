@@ -16,6 +16,6 @@ for plugin in dj-master-limiter latency-test; do
     cc -O2 -fPIC -shared "$source_dir/$binary.c" -o "$test_dir/$plugin.lv2/$binary.so" -lm
  done
 QT_QPA_PLATFORM=offscreen LV2_PATH="$test_dir" "$root/build/mixxx-test" \
-    --gtest_filter='EngineMixerTestSuite/EngineMixerTest.MasterLimiterAndCueStayAligned/SingleChannelPFL' \
+    --gtest_filter='EngineMixerTestSuite/EngineMixerTest.MasterLimiterAndCueStayAligned/SingleChannelPFL:EngineMixerTestSuite/EngineMixerTest.CueEffectDoesNotDelaySourceTwice/SingleChannelPFL' \
     --resource-path "$root/res"
 python3 "$root/custom/dj-tools/tests/master-limiter-test.py" "$test_dir/dj-master-limiter.lv2/limiter.so"

@@ -248,4 +248,49 @@ TEST_P(EngineMixerTest, MasterLimiterAndCueStayAligned) {
     EXPECT_EQ(std::distance(main.begin(), mainPeak), std::distance(cue.begin(), cuePeak));
 }
 
+TEST_P(EngineMixerTest, CueEffectDoesNotDelaySourceTwice) {
+    if (GetParam() != std::make_tuple(1, true)) GTEST_SKIP();
+    const auto manifest = m_pEffectsManager->getBackendManager()->getManifest(
+            QStringLiteral("https://dave.local/lv2/latency-test"), EffectBackendType::LV2);
+    if (!manifest) GTEST_SKIP() << "Latency test LV2 is not available";
+    auto [first, firstBuffer] = makeChannel("[TestCue1]", 0);
+    auto [second, secondBuffer] = makeChannel("[TestCue2]", 0);
+    m_pEffectsManager->registerInputChannel(m_pEngineMixer->getChannelGroup("[TestCue1]"));
+    m_pEffectsManager->registerInputChannel(m_pEngineMixer->getChannelGroup("[TestCue2]"));
+    m_pEffectsManager->setup();
+    auto slot = m_pEffectsManager->getStandardEffectChain(0)->getEffectSlot(0);
+    slot->loadEffectWithDefaults(manifest);
+    slot->setEnabled(true);
+    ControlObject::set(ConfigKey("[EffectRack1_EffectUnit1]", "group_[TestCue1]_enable"), 1);
+    ControlObject::set(ConfigKey("[EffectRack1_EffectUnit1]", "mix"), 1);
+    ControlObject::set(ConfigKey("[Master]", "headMix"), -1);
+    ControlObject::set(ConfigKey("[App]", "samplerate"), 48000);
+    QCoreApplication::processEvents();
+    for (auto* channel : {first, second}) {
+        EXPECT_CALL(*channel, updateActiveState()).WillRepeatedly(Return(EngineChannel::ActiveState::Active));
+        EXPECT_CALL(*channel, isActive()).WillRepeatedly(Return(true));
+        EXPECT_CALL(*channel, isMainMixEnabled()).WillRepeatedly(Return(true));
+        EXPECT_CALL(*channel, isPflEnabled()).WillRepeatedly(Return(true));
+        EXPECT_CALL(*channel, collectFeatures(_)).Times(testing::AnyNumber());
+        EXPECT_CALL(*channel, postProcess(_)).Times(testing::AnyNumber());
+        EXPECT_CALL(*channel, process(_, _)).Times(testing::AnyNumber());
+    }
+    for (int i = 0; i < 4; ++i) m_pEngineMixer->process(firstBuffer.size());
+    const_cast<CSAMPLE*>(firstBuffer.data())[100] = 0.2f;
+    const_cast<CSAMPLE*>(secondBuffer.data())[101] = 0.2f;
+    m_pEngineMixer->process(firstBuffer.size());
+    const auto main = m_pEngineMixer->getMainBuffer();
+    const auto cue = m_pEngineMixer->getHeadphoneBuffer();
+    auto peak = [](std::span<const CSAMPLE> data, int channel) {
+        int index = channel;
+        for (int i = channel; i < static_cast<int>(data.size()); i += 2) {
+            if (std::abs(data[i]) > std::abs(data[index])) index = i;
+        }
+        return index / 2;
+    };
+    EXPECT_EQ(peak(cue, 0), 90);
+    EXPECT_EQ(peak(main, 0), peak(cue, 0));
+    EXPECT_EQ(peak(main, 1), 50);
+}
+
 } // namespace
