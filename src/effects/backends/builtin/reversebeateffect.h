@@ -14,6 +14,7 @@ struct ReverseBeatState : public EffectState {
     int writePosition = 0;
     int written = 0;
     double wet = 0;
+    double offset = 0;
 };
 
 class ReverseBeatEffect : public EffectProcessorImpl<ReverseBeatState> {
@@ -31,4 +32,5 @@ class ReverseBeatEffect : public EffectProcessorImpl<ReverseBeatState> {
   private:
     EngineEffectParameterPointer m_active;
     EngineEffectParameterPointer m_mix;
+    EngineEffectParameterPointer m_offset;
 };

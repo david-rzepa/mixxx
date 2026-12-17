@@ -72,6 +72,30 @@ TEST_F(ReverseBeatTest, PreservesBeatPhaseAcrossNormalAudioBuffers) {
     EXPECT_NEAR(observed, 0.5, 0.005);
 }
 
+TEST_F(ReverseBeatTest, OffsetMovesReverseEarlierAndLater) {
+    constexpr int frames = 4800;
+    std::vector<CSAMPLE> first(frames * 2), silence(frames * 2, 0), out(frames * 2);
+    for (int i = 0; i < frames; ++i) {
+        first[2 * i] = static_cast<CSAMPLE>(i / double(frames));
+    }
+    mixxx::EngineParameters params(mixxx::audio::SampleRate(48000), frames);
+    GroupFeatureState features;
+    features.beat_length = GroupFeatureBeatLength{0.1, 1.0};
+    features.beat_fraction_buffer_end = 0.0;
+    values["active"]->setValue(1);
+    values["mix"]->setValue(1);
+    values["offset"]->setValue(0.25);
+    effect.processChannel(&state, first.data(), out.data(), params, EffectEnableState::Enabled, features);
+    effect.processChannel(&state, silence.data(), out.data(), params, EffectEnableState::Enabled, features);
+    EXPECT_NEAR(out[2 * 3600], 0.75, 0.01);
+
+    ReverseBeatState earlyState;
+    values["offset"]->setValue(-0.25);
+    effect.processChannel(&earlyState, first.data(), out.data(), params, EffectEnableState::Enabled, features);
+    effect.processChannel(&earlyState, silence.data(), out.data(), params, EffectEnableState::Enabled, features);
+    EXPECT_NEAR(out[2 * 1200], 0.25, 0.01);
+}
+
 TEST_F(ReverseBeatTest, BypassesWithoutBeatAndFadesOnRelease) {
     constexpr int frames = 4800;
     std::vector<CSAMPLE> input(frames * 2, 0.25f), output(frames * 2);

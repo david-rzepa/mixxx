@@ -36,12 +36,20 @@ EffectManifestPointer ReverseBeatEffect::getManifest() {
     mix->setDescription(QObject::tr("Amount of reversed audio added to the live signal."));
     mix->setValueScaler(EffectManifestParameter::ValueScaler::Linear);
     mix->setRange(0, 0.5, 1);
+    auto offset = manifest->addParameter();
+    offset->setId("offset");
+    offset->setName(QObject::tr("Timing Offset"));
+    offset->setShortName(QObject::tr("Offset"));
+    offset->setDescription(QObject::tr("Move the reverse layer earlier or later, in beats."));
+    offset->setValueScaler(EffectManifestParameter::ValueScaler::Linear);
+    offset->setRange(-0.5, 0, 0.5);
     return manifest;
 }
 
 void ReverseBeatEffect::loadEngineEffectParameters(const QMap<QString, EngineEffectParameterPointer>& parameters) {
     m_active = parameters.value("active");
     m_mix = parameters.value("mix");
+    m_offset = parameters.value("offset");
 }
 
 void ReverseBeatEffect::processChannel(ReverseBeatState* state,
@@ -64,18 +72,22 @@ void ReverseBeatEffect::processChannel(ReverseBeatState* state,
     double phase = usableBeat ? *features.beat_fraction_buffer_end - frames / beatFrames : 0.0;
     phase -= std::floor(phase);
     const double targetWet = std::clamp(m_active->value(), 0.0, 1.0) * std::clamp(m_mix->value(), 0.0, 1.0);
+    const double targetOffset = std::clamp(m_offset->value(), -0.5, 0.5);
     const double ramp = 1.0 - std::exp(-1.0 / (0.01 * sampleRate));
     for (int frame = 0; frame < frames; ++frame) {
         const CSAMPLE left = input[2 * frame];
         const CSAMPLE right = input[2 * frame + 1];
+        state->offset += ramp * (targetOffset - state->offset);
+        double shiftedPhase = phase - state->offset;
+        shiftedPhase -= std::floor(shiftedPhase);
         bool available = false;
         double reverseLeft = 0, reverseRight = 0;
         if (usableBeat) {
-            const int offset = 1 + 2 * static_cast<int>(phase * beatFrames);
+            const int offset = 1 + 2 * static_cast<int>(shiftedPhase * beatFrames);
             if (offset <= state->written && offset < ReverseBeatState::kCapacityFrames) {
                 available = true;
                 const int index = (state->writePosition - offset + ReverseBeatState::kCapacityFrames) % ReverseBeatState::kCapacityFrames;
-                const double window = std::sin(kPi * phase);
+                const double window = std::sin(kPi * shiftedPhase);
                 reverseLeft = state->history[index][0] * window;
                 reverseRight = state->history[index][1] * window;
             }
