@@ -223,6 +223,29 @@ TEST_P(EngineMixerTest, MasterLimiterAndCueStayAligned) {
     cuePeak = std::max_element(cue.begin(), cue.end());
     EXPECT_EQ(std::distance(main.begin(), mainPeak), 100);
     EXPECT_EQ(std::distance(cue.begin(), cuePeak), 100);
+    const auto testManifest = m_pEffectsManager->getBackendManager()->getManifest(
+            QStringLiteral("https://dave.local/lv2/latency-test"), EffectBackendType::LV2);
+    if (!testManifest) return;
+    ASSERT_EQ(testManifest->parameters().size(), 1);
+    samples[100] = samples[101] = 0;
+    slot->loadEffectWithDefaults(testManifest);
+    slot->setEnabled(true);
+    for (int i = 0; i < 4; ++i) m_pEngineMixer->process(buffer.size());
+    samples[100] = samples[101] = 0.2f;
+    m_pEngineMixer->process(buffer.size());
+    mainPeak = std::max_element(main.begin(), main.end());
+    cuePeak = std::max_element(cue.begin(), cue.end());
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), 100 + 2 * 40);
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), std::distance(cue.begin(), cuePeak));
+    samples[100] = samples[101] = 0;
+    ControlObject::set(ConfigKey("[EffectRack1_EffectUnit1_Effect1]", "parameter1"), 80);
+    for (int i = 0; i < 4; ++i) m_pEngineMixer->process(buffer.size());
+    samples[100] = samples[101] = 0.2f;
+    m_pEngineMixer->process(buffer.size());
+    mainPeak = std::max_element(main.begin(), main.end());
+    cuePeak = std::max_element(cue.begin(), cue.end());
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), 100 + 2 * 80);
+    EXPECT_EQ(std::distance(main.begin(), mainPeak), std::distance(cue.begin(), cuePeak));
 }
 
 } // namespace

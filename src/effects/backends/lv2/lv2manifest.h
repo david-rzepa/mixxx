@@ -20,6 +20,8 @@ class LV2Manifest : public EffectManifest {
 
     QList<int> getAudioPortIndices();
     QList<int> getControlPortIndices();
+    const QList<int>& getOutputControlPortIndices() const { return outputControlPortIndices; }
+    int latencyPortIndex() const { return m_latencyPortIndex; }
     const LilvPlugin* getPlugin();
     bool isValid();
     Status getStatus();
@@ -37,6 +39,8 @@ class LV2Manifest : public EffectManifest {
     QList<int> audioPortIndices;
     // This list contains the control port indices
     QList<int> controlPortIndices;
+    QList<int> outputControlPortIndices;
+    int m_latencyPortIndex = -1;
 
     // Arrays used for storing minimum, maximum and default parameter values
     std::vector<float> m_minimum;

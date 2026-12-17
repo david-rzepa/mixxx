@@ -13,7 +13,7 @@
 
 typedef struct {
     const float *in_l, *in_r;
-    float *out_l, *out_r;
+    float *out_l, *out_r, *latency;
     const float *ceiling;
     float left[LOOKAHEAD], right[LOOKAHEAD];
     float peaks[QUEUE_SIZE];
@@ -50,7 +50,7 @@ static void connect_port(LV2_Handle instance, uint32_t port, void *data) {
     Limiter *s = instance;
     switch (port) { case 0: s->in_l=data; break; case 1: s->in_r=data; break;
         case 2: s->out_l=data; break; case 3: s->out_r=data; break;
-        case 4: s->ceiling=data; break; }
+        case 4: s->ceiling=data; break; case 5: s->latency=data; break; }
 }
 static void activate(LV2_Handle instance) {
     Limiter *s=instance;
@@ -60,6 +60,7 @@ static void activate(LV2_Handle instance) {
 }
 static void run(LV2_Handle instance, uint32_t count) {
     Limiter *s=instance;
+    if (s->latency) *s->latency = LOOKAHEAD;
     const float ceiling = s->ceiling && isfinite(*s->ceiling) ? fminf(1.0f, fmaxf(0.1f, *s->ceiling)) : CEILING;
     for (uint32_t i=0; i<count; ++i) {
         float l=s->in_l[i], r=s->in_r[i];

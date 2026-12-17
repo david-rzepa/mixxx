@@ -1,5 +1,8 @@
 #include "effects/backends/lv2/lv2effectprocessor.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "engine/effects/engineeffectparameter.h"
 #include "util/defs.h"
 
@@ -16,7 +19,7 @@ LV2EffectProcessor::LV2EffectProcessor(LV2EffectManifestPointer pManifest)
 }
 
 SINT LV2EffectProcessor::getGroupDelayFrames() {
-    return m_pManifest->id() == QStringLiteral("https://dave.local/lv2/master-limiter") ? 240 : 0;
+    return m_currentLatency;
 }
 
 void LV2EffectProcessor::loadEngineEffectParameters(
@@ -68,6 +71,14 @@ void LV2EffectProcessor::processChannel(
     }
 
     lilv_instance_run(instance, framesPerBuffer);
+    m_currentLatency = 0;
+    if (channelState->latencyOutput >= 0) {
+        const float latency = channelState->outputControls[channelState->latencyOutput];
+        if (std::isfinite(latency) && latency > 0) {
+            m_currentLatency = static_cast<SINT>(std::ceil(std::min(
+                    latency, static_cast<float>(mixxx::audio::SampleRate::kValueMax - 1))));
+        }
+    }
 
     // note: LOOP VECTORIZED.
     for (SINT i = 0; i < framesPerBuffer; ++i) {
@@ -98,6 +109,13 @@ LV2EffectGroupState* LV2EffectProcessor::createSpecificState(
             lilv_instance_connect_port(pInstance,
                     m_controlPortIndices[i],
                     &m_LV2parameters[i]);
+        }
+
+        const auto& outputs = m_pManifest->getOutputControlPortIndices();
+        pState->outputControls.resize(outputs.size());
+        for (int i = 0; i < outputs.size(); ++i) {
+            lilv_instance_connect_port(pInstance, outputs[i], &pState->outputControls[i]);
+            if (outputs[i] == m_pManifest->latencyPortIndex()) pState->latencyOutput = i;
         }
 
         // We assume the audio ports are in the following order:

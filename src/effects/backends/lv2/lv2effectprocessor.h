@@ -2,6 +2,8 @@
 
 #include <lilv/lilv.h>
 
+#include <vector>
+
 #include "effects/backends/effectprocessor.h"
 #include "effects/backends/lv2/lv2manifest.h"
 #include "effects/defs.h"
@@ -30,6 +32,10 @@ class LV2EffectGroupState final : public EffectState {
         return m_pInstance;
     }
 
+  public:
+    std::vector<float> outputControls;
+    int latencyOutput = -1;
+
   private:
     LilvInstance* m_pInstance;
 };
@@ -56,6 +62,7 @@ class LV2EffectProcessor final : public EffectProcessorImpl<LV2EffectGroupState>
     LV2EffectGroupState* createSpecificState(
             const mixxx::EngineParameters& engineParameters) override;
 
+    SINT m_currentLatency = 0;
     LV2EffectManifestPointer m_pManifest;
     QList<EngineEffectParameterPointer> m_engineEffectParameters;
     float* m_inputL;

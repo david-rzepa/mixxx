@@ -16,6 +16,9 @@ LV2Manifest::LV2Manifest(LilvWorld* world,
           m_default(lilv_plugin_get_num_ports(plug)),
           m_status(AVAILABLE) {
     m_pLV2plugin = plug;
+    if (lilv_plugin_has_latency(plug)) {
+        m_latencyPortIndex = static_cast<int>(lilv_plugin_get_latency_port_index(plug));
+    }
 
     // Get and set the ID
     const LilvNode* id = lilv_plugin_get_uri(m_pLV2plugin);
@@ -52,8 +55,14 @@ LV2Manifest::LV2Manifest(LilvWorld* world,
             }
         }
 
+        if (lilv_port_is_a(m_pLV2plugin, port, properties["control_port"]) &&
+                lilv_port_is_a(m_pLV2plugin, port, properties["output_port"])) {
+            outputControlPortIndices.append(i);
+        }
+
         // Does this detect a knob/slider parameter?
         if (lilv_port_is_a(m_pLV2plugin, port, properties["control_port"]) &&
+                lilv_port_is_a(m_pLV2plugin, port, properties["input_port"]) &&
                 !lilv_port_has_property(
                         m_pLV2plugin, port, properties["enumeration_port"]) &&
                 !lilv_port_has_property(
@@ -131,6 +140,7 @@ LV2Manifest::LV2Manifest(LilvWorld* world,
         const LilvPort* port = lilv_plugin_get_port_by_index(plug, i);
 
         if (lilv_port_is_a(m_pLV2plugin, port, properties["control_port"]) &&
+                lilv_port_is_a(m_pLV2plugin, port, properties["input_port"]) &&
                 (lilv_port_has_property(m_pLV2plugin, port, properties["enumeration_port"]) ||
                         lilv_port_has_property(m_pLV2plugin, port, properties["button_port"]))) {
             controlPortIndices.append(i);

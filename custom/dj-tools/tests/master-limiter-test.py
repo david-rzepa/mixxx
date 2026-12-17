@@ -26,13 +26,16 @@ def process(left, right, ceiling=0.891250938, sample_rate=48000):
     right = np.array(right, dtype='f')
     out_l, out_r = np.zeros_like(left), np.zeros_like(right)
     level = c.c_float(ceiling)
+    latency = c.c_float(-1)
     instance = desc.instantiate(c.pointer(desc), sample_rate, None, None)
     assert instance
     for port, data in enumerate((left, right, out_l, out_r)):
         desc.connect(instance, port, data.ctypes.data)
     desc.connect(instance, 4, c.addressof(level))
+    desc.connect(instance, 5, c.addressof(latency))
     desc.activate(instance)
     desc.run(instance, len(left))
+    assert latency.value == 240
     desc.cleanup(instance)
     return out_l, out_r
 
