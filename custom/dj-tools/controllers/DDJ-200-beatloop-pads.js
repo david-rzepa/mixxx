@@ -84,7 +84,10 @@ DDJ200Loops.refreshDeck = function(group) {
         var roll = pad === 0 ? engine.getValue(group, "loop_start_position") >= 0 :
             pad === 1 ? engine.getValue(group, "loop_enabled") :
             engine.getValue(group, "beatlooproll_" + DDJ200Loops.beats[pad] + "_activate");
-        var tremolo = pad === 0 ? engine.getValue(DDJ200Loops.delay(physicalDeck), "parameter4") > 0 &&
+        var tremolo = pad === 3 && DDJ200Loops.performanceMode ?
+            engine.getValue(DDJ200Loops.reverse(physicalDeck), "parameter1") > 0 &&
+            engine.getValue(unit, "group_" + group + "_enable") :
+            pad === 0 ? engine.getValue(DDJ200Loops.delay(physicalDeck), "parameter4") > 0 &&
             engine.getValue(unit, "group_" + group + "_enable") :
             engine.getValue(effect, "enabled") &&
             engine.getValue(unit, "group_" + group + "_enable") &&
@@ -134,16 +137,36 @@ DDJ200Loops.init = function() {
     for (var side = 1; side <= 2; side++) {
         var unit = DDJ200Loops.unit(side);
         var effect = DDJ200Loops.effect(side);
-        // Tremolo is second in this installation's visible effects list.
-        engine.setValue(effect, "loaded_effect", 2);
+        if (DDJ200Loops.performanceMode) {
+            engine.setValue(effect, "load_performance_tremolo", 1);
+            engine.setValue(effect, "load_performance_tremolo", 0);
+        } else {
+            engine.setValue(effect, "loaded_effect", 2);
+        }
         engine.setValue(effect, "enabled", 0);
         engine.setValue(unit, "mix", 1);
         engine.setValue(effect, "meta", 1); // keep the linked depth at 100%
         engine.setValue(effect, "parameter1", 1); // full tremolo depth
         engine.setValue(effect, "parameter3", 0.5); // even on/off width
         engine.setValue(effect, "parameter4", 0.02); // near-square waveform
+        if (DDJ200Loops.performanceMode) {
+            engine.setValue(unit, "enabled", 1);
+            engine.setValue(unit, "mix_mode", 0);
+            var reverse = DDJ200Loops.reverse(side);
+            engine.setValue(reverse, "load_reverse_beat", 1);
+            engine.setValue(reverse, "load_reverse_beat", 0);
+            engine.makeConnection(reverse, "parameter1", function(value, changedGroup) {
+                var changedSide = Number(changedGroup.match(/EffectUnit(\d)/)[1]);
+                DDJ200Loops.refreshDeck("[Channel" + DDJ200.vDeckNo[changedSide] + "]");
+            });
+        }
         var delay = DDJ200Loops.delay(side);
-        engine.setValue(delay, "loaded_effect", 25); // DJ Three Beat Delay in the visible effects list
+        if (DDJ200Loops.performanceMode) {
+            engine.setValue(delay, "load_performance_delay", 1);
+            engine.setValue(delay, "load_performance_delay", 0);
+        } else {
+            engine.setValue(delay, "loaded_effect", 25);
+        }
         engine.setValue(delay, "parameter9", 120); // replaced by the selected deck BPM
         engine.setValue(delay, "parameter1", 0); // send starts closed
         engine.setValue(delay, "parameter2", 1); // 100% feedback power
@@ -191,6 +214,16 @@ DDJ200Loops.effect = function(side) {
 DDJ200Loops.delay = function(side) {
     return "[EffectRack1_EffectUnit" + side + "_Effect2]";
 };
+DDJ200Loops.reverse = function(side) {
+    return "[EffectRack1_EffectUnit" + side + "_Effect3]";
+};
+DDJ200Loops.shutdown = function() {
+    if (DDJ200Loops.performanceMode) {
+        for (var side = 1; side <= 2; side++) {
+            engine.setValue(DDJ200Loops.reverse(side), "parameter1", 0);
+        }
+    }
+};
 DDJ200Loops.unit = function(side) {
     return "[EffectRack1_EffectUnit" + side + "]";
 };
@@ -201,6 +234,19 @@ DDJ200Loops.tremolo = function(channel, control, value, status, group) {
     var deck = DDJ200.vDeckNo[side];
     var unit = DDJ200Loops.unit(side);
     var effect = DDJ200Loops.effect(side);
+    if (control === 3 && DDJ200Loops.performanceMode) {
+        if (value) {
+            for (var i = 1; i <= 4; i++) {
+                engine.setValue(unit, "group_[Channel" + i + "]_enable", i === deck ? 1 : 0);
+            }
+            engine.setValue(unit, "mix_mode", 0);
+            engine.setValue(unit, "mix", 1);
+            engine.setValue(unit, "enabled", 1);
+        }
+        engine.setValue(DDJ200Loops.reverse(side), "parameter1", value ? 1 : 0);
+        DDJ200Loops.refreshDeck("[Channel" + deck + "]");
+        return;
+    }
     if (control === 0) {
         if (value) {
             for (var i = 1; i <= 4; i++) {
@@ -261,6 +307,9 @@ DDJ200Loops.tremolo = function(channel, control, value, status, group) {
     DDJ200["shift" + name] = function() {
         original.apply(DDJ200, arguments);
         if (!DDJ200.shiftPressed[name.toLowerCase()]) {
+            if (DDJ200Loops.performanceMode) {
+                engine.setValue(DDJ200Loops.reverse(index + 1), "parameter1", 0);
+            }
             if (DDJ200Loops.sendTimers[index + 1]) {
                 engine.stopTimer(DDJ200Loops.sendTimers[index + 1]);
                 delete DDJ200Loops.sendTimers[index + 1];

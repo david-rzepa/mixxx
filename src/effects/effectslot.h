@@ -197,6 +197,9 @@ class EffectSlot : public QObject {
     std::unique_ptr<ControlObject> m_pControlNextEffect;
     std::unique_ptr<ControlObject> m_pControlPrevEffect;
     std::unique_ptr<ControlObject> m_pControlLoadedEffect;
+    std::unique_ptr<ControlPushButton> m_pControlLoadReverseBeat;
+    std::unique_ptr<ControlPushButton> m_pControlLoadPerformanceTremolo;
+    std::unique_ptr<ControlPushButton> m_pControlLoadPerformanceDelay;
     std::unique_ptr<ControlEncoder> m_pControlEffectSelector;
     std::unique_ptr<ControlObject> m_pControlClear;
     std::unique_ptr<ControlPotmeter> m_pControlMetaParameter;

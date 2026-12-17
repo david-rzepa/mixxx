@@ -1360,6 +1360,7 @@ add_library(
   src/effects/backends/builtin/builtinbackend.cpp
   src/effects/backends/builtin/distortioneffect.cpp
   src/effects/backends/builtin/hardclipper.cpp
+  src/effects/backends/builtin/reversebeateffect.cpp
   src/effects/backends/builtin/valvewarmeffect.cpp
   src/effects/backends/builtin/echoeffect.cpp
   src/effects/backends/builtin/filtereffect.cpp
@@ -3064,6 +3065,7 @@ if(BUILD_TESTING)
     src/test/valvewarmtest.cpp
     src/test/transientpeakgaintest.cpp
     src/test/hardclippertest.cpp
+    src/test/reversebeattest.cpp
     src/test/fileinfo_test.cpp
     src/test/frametest.cpp
     src/test/globaltrackcache_test.cpp

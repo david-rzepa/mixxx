@@ -2,11 +2,15 @@
 
 #include <QDebug>
 #include <algorithm>
+#include <array>
 #include <limits>
 
 #include "control/controlencoder.h"
 #include "control/controlpushbutton.h"
 #include "effects/backends/effectmanifest.h"
+#include "effects/backends/effectsbackendmanager.h"
+#include "effects/backends/builtin/reversebeateffect.h"
+#include "effects/backends/builtin/tremoloeffect.h"
 #include "effects/defs.h"
 #include "effects/effectbuttonparameterslot.h"
 #include "effects/effectchain.h"
@@ -95,6 +99,45 @@ EffectSlot::EffectSlot(const QString& group,
     m_pControlLoadedEffect->connectValueChangeRequest(
             this,
             &EffectSlot::slotLoadedEffectRequest);
+
+    const auto makePerformanceLoader = [this](const char* control, const QString& id,
+                                                EffectBackendType backend, bool enabled) {
+        auto button = std::make_unique<ControlPushButton>(ConfigKey(m_group, control));
+        connect(button.get(), &ControlObject::valueChanged, this, [this, id, backend, enabled](double value) {
+            if (value <= 0) {
+                return;
+            }
+            const auto manifest = m_pBackendManager->getManifest(id, backend);
+            if (manifest && manifest != m_pManifest) {
+                loadEffectWithDefaults(manifest);
+            }
+            if (manifest) {
+                if (id == TremoloEffect::getId()) {
+                    ControlObject::set(ConfigKey(m_group, "meta"), 1);
+                    ControlObject::set(ConfigKey(m_group, "parameter1"), 1);
+                    ControlObject::set(ConfigKey(m_group, "parameter3"), 0.5);
+                    ControlObject::set(ConfigKey(m_group, "parameter4"), 0.02);
+                } else if (id == QStringLiteral("https://dave.local/lv2/three-beat-delay")) {
+                    const std::array<double, 9> defaults{0, 1, 500, 0, 3000, 0.05, 3, 0.15, 120};
+                    for (int index = 0; index < static_cast<int>(defaults.size()); ++index) {
+                        ControlObject::set(ConfigKey(m_group, QStringLiteral("parameter%1").arg(index + 1)), defaults[index]);
+                    }
+                    const double sampleRate = ControlObject::get(ConfigKey("[Master]", "samplerate"));
+                    if (sampleRate >= 8000 && sampleRate <= 192000) {
+                        ControlObject::set(ConfigKey(m_group, "parameter10"), sampleRate);
+                    }
+                }
+                setEnabled(enabled);
+            }
+        });
+        return button;
+    };
+    m_pControlLoadReverseBeat = makePerformanceLoader(
+            "load_reverse_beat", ReverseBeatEffect::getId(), EffectBackendType::BuiltIn, true);
+    m_pControlLoadPerformanceTremolo = makePerformanceLoader(
+            "load_performance_tremolo", TremoloEffect::getId(), EffectBackendType::BuiltIn, false);
+    m_pControlLoadPerformanceDelay = makePerformanceLoader(
+            "load_performance_delay", QStringLiteral("https://dave.local/lv2/three-beat-delay"), EffectBackendType::LV2, true);
 
     connect(m_pVisibleEffects.get(),
             &VisibleEffectsList::visibleEffectsListChanged,

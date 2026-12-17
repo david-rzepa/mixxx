@@ -22,7 +22,10 @@
 #include "control/controlproxy.h"
 #include "effects/backends/builtin/echoeffect.h"
 #include "effects/backends/builtin/parametriceqeffect.h"
+#include "effects/backends/builtin/reversebeateffect.h"
+#include "effects/backends/builtin/tremoloeffect.h"
 #include "effects/backends/effectmanifest.h"
+#include "effects/backends/effectsbackendmanager.h"
 #include "effects/effectchain.h"
 #include "effects/effectparameter.h"
 #include "effects/effectslot.h"
@@ -71,6 +74,55 @@ class QmlEffectsProxyTest : public MixxxTest {
     std::shared_ptr<EffectsManager> m_pEffectsManager;
     std::unique_ptr<mixxx::qml::QmlEffectsManagerProxy> m_pProxy;
 };
+
+TEST_F(QmlEffectsProxyTest, ControllerLoadsReverseBeatById) {
+    const QString group = QStringLiteral("[EffectRack1_EffectUnit1_Effect3]");
+    std::unique_ptr<mixxx::qml::QmlEffectSlotProxy> slot(m_pProxy->getEffectSlot(1, 3));
+    ControlProxy load(group, "load_reverse_beat");
+    ControlProxy enabled(group, "enabled");
+    ControlProxy active(group, "parameter1");
+    load.set(1);
+    QTRY_COMPARE_WITH_TIMEOUT(slot->getEffectId(), ReverseBeatEffect::getId(), 2000);
+    EXPECT_EQ(enabled.get(), 1);
+    active.set(1);
+    load.set(0);
+    load.set(1);
+    EXPECT_EQ(active.get(), 1);
+}
+
+TEST_F(QmlEffectsProxyTest, ControllerLoadsTremoloById) {
+    const QString group = QStringLiteral("[EffectRack1_EffectUnit1_Effect1]");
+    std::unique_ptr<mixxx::qml::QmlEffectSlotProxy> slot(m_pProxy->getEffectSlot(1, 1));
+    ControlProxy load(group, "load_performance_tremolo");
+    ControlProxy enabled(group, "enabled");
+    load.set(1);
+    QTRY_COMPARE_WITH_TIMEOUT(slot->getEffectId(), TremoloEffect::getId(), 2000);
+    EXPECT_EQ(enabled.get(), 0);
+    ControlProxy depth(group, "parameter1");
+    ControlProxy width(group, "parameter3");
+    ControlProxy waveform(group, "parameter4");
+    EXPECT_DOUBLE_EQ(depth.get(), 1.0);
+    EXPECT_DOUBLE_EQ(width.get(), 0.5);
+    EXPECT_DOUBLE_EQ(waveform.get(), 0.02);
+}
+
+TEST_F(QmlEffectsProxyTest, ControllerLoadsInstalledDelayById) {
+    const QString id = QStringLiteral("https://dave.local/lv2/three-beat-delay");
+    if (!m_pEffectsManager->getBackendManager()->getManifest(id, EffectBackendType::LV2)) {
+        GTEST_SKIP() << "Custom LV2 delay is not installed";
+    }
+    const QString group = QStringLiteral("[EffectRack1_EffectUnit1_Effect2]");
+    std::unique_ptr<mixxx::qml::QmlEffectSlotProxy> slot(m_pProxy->getEffectSlot(1, 2));
+    ControlProxy load(group, "load_performance_delay");
+    ControlProxy enabled(group, "enabled");
+    load.set(1);
+    QTRY_COMPARE_WITH_TIMEOUT(slot->getEffectId(), id, 2000);
+    EXPECT_EQ(enabled.get(), 1);
+    ControlProxy feedback(group, "parameter2");
+    ControlProxy highpass(group, "parameter3");
+    EXPECT_DOUBLE_EQ(feedback.get(), 1.0);
+    EXPECT_DOUBLE_EQ(highpass.get(), 500.0);
+}
 
 TEST_F(QmlEffectsProxyTest, ParameterLabelWidth) {
     std::unique_ptr<mixxx::qml::QmlEffectSlotProxy> slot(m_pProxy->getEffectSlot(1, 1));
